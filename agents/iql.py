@@ -5,8 +5,8 @@ import flax
 import jax
 import jax.numpy as jnp
 import ml_collections
-import optax
 
+from optim import make_network_optimizer
 from utils.flax_utils import ModuleDict, TrainState, nonpytree_field
 from utils.networks import Actor, Value
 
@@ -217,8 +217,8 @@ class IQLAgent(flax.struct.PyTreeNode):
         network_args = {k: v[1] for k, v in network_info.items()}
 
         network_def = ModuleDict(networks)
-        network_tx = optax.adam(learning_rate=config['lr'])
         network_params = network_def.init(init_rng, **network_args)['params']
+        network_tx = make_network_optimizer(config, network_params)
         network = TrainState.create(network_def, network_params, tx=network_tx)
 
         params = network_params
@@ -231,7 +231,12 @@ def get_config():
     config = ml_collections.ConfigDict(
         dict(
             agent_name='iql',  # Agent name.
+            optimizer='adam',  # Optimizer for the value networks (see optim.OPTIMIZER_DEFAULTS).
             lr=3e-4,  # Learning rate.
+            actor_optimizer=ml_collections.config_dict.placeholder(str),  # Actor optimizer (None: same as optimizer).
+            actor_lr=ml_collections.config_dict.placeholder(float),  # Actor learning rate (None: same as lr).
+            weight_decay=ml_collections.config_dict.placeholder(float),  # Weight decay (None: optimizer default).
+            ns_steps=ml_collections.config_dict.placeholder(int),  # Newton-Schulz steps for Muon (None: default).
             batch_size=256,  # Batch size.
             actor_hidden_dims=(512, 512, 512, 512),  # Actor network hidden dimensions.
             value_hidden_dims=(512, 512, 512, 512),  # Value network hidden dimensions.

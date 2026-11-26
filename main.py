@@ -12,6 +12,8 @@ from ml_collections import config_flags
 
 from agents import agents
 from envs.env_utils import make_env_and_datasets
+from optim import group_specs
+from utils.diagnostics import critic_spectra
 from utils.evaluation import evaluate
 from utils.flax_utils import save_agent
 from utils.log_utils import CsvLogger, get_exp_name, get_flag_dict, setup_wandb
@@ -53,6 +55,7 @@ def main(_):
     os.makedirs(FLAGS.save_dir, exist_ok=True)
     flag_dict = get_flag_dict()
     flag_dict['git_commit'] = get_git_commit()
+    flag_dict['optimizers'] = group_specs(FLAGS.agent)  # Fully resolved optimizer settings of each group.
     with open(os.path.join(FLAGS.save_dir, 'flags.json'), 'w') as f:
         json.dump(flag_dict, f, indent=2)
 
@@ -98,6 +101,7 @@ def main(_):
             val_batch = val_dataset.sample(config['batch_size'])
             _, val_info = agent.total_loss(val_batch, grad_params=None)
             train_metrics.update({f'validation/{k}': v for k, v in val_info.items()})
+            train_metrics.update(critic_spectra(agent, batch))
             train_metrics['time/epoch_time'] = (time.time() - last_time) / FLAGS.log_interval
             train_metrics['time/total_time'] = time.time() - first_time
             last_time = time.time()
