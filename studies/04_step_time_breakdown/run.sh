@@ -1,0 +1,15 @@
+#!/bin/bash
+# Commands of study 04. Run from the repository root; results go to results/<machine>.csv.
+
+# desktop (i9-14900, RTX 3060): no Slurm, pinned to 6 logical CPUs like the Slurm jobs
+PYTHONPATH=. MUJOCO_GL=egl XLA_PYTHON_CLIENT_PREALLOCATE=false taskset -c 0-5 \
+    uv run python studies/04_step_time_breakdown/measure.py --machine=desktop --dataset_dir=$HOME/datasets/ogbench
+
+# server1 = node1 (Xeon Gold 6348, RTX 3090)
+sbatch -w node1 studies/04_step_time_breakdown/measure.sbatch server1
+
+# server2 = node2 (EPYC 7513, RTX 3090)
+sbatch -w node2 studies/04_step_time_breakdown/measure.sbatch server2
+
+# figure: results/step_time_vs_width.pdf, one panel per machine
+PYTHONPATH=. uv run python studies/04_step_time_breakdown/plot.py

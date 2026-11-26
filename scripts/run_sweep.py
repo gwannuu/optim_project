@@ -1,5 +1,6 @@
-"""Run all experiments of a sweep defined in configs/sweeps.py, skipping the ones that already finished."""
+"""Run the experiments listed in studies/<study>/sweep.py, skipping the ones that already finished."""
 
+import importlib.util
 import os
 import subprocess
 import sys
@@ -7,11 +8,10 @@ from concurrent.futures import ThreadPoolExecutor
 
 from absl import app, flags
 
-from configs.sweeps import SWEEPS
 from configs.tasks import TASKS
 
 FLAGS = flags.FLAGS
-flags.DEFINE_string('sweep', None, 'Sweep name.', required=True)
+flags.DEFINE_string('study', None, 'Study directory name, e.g. 01_lr_search_rl.', required=True)
 flags.DEFINE_string('save_dir', 'exp/', 'Save directory.')
 flags.DEFINE_string('dataset_dir', None, 'OGBench dataset directory.')
 flags.DEFINE_list('gpus', ['0'], 'GPU ids to use.')
@@ -20,9 +20,16 @@ flags.DEFINE_integer('index', None, 'Run only this entry of the sweep (used by t
 flags.DEFINE_bool('dry_run', False, 'Only print the commands.')
 
 
+def load_runs(study):
+    spec = importlib.util.spec_from_file_location('sweep', os.path.join('studies', study, 'sweep.py'))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.runs()
+
+
 def build_command(run):
     common = [
-        f'--run_group={FLAGS.sweep}',
+        f'--run_group={FLAGS.study}',
         f'--exp_name={run["name"]}',
         f'--save_dir={FLAGS.save_dir}',
         f'--seed={run["seed"]}',
@@ -54,7 +61,7 @@ def build_command(run):
 
 
 def execute(run, gpu):
-    run_dir = os.path.join(FLAGS.save_dir, FLAGS.sweep, run['name'])
+    run_dir = os.path.join(FLAGS.save_dir, FLAGS.study, run['name'])
     if os.path.exists(os.path.join(run_dir, 'done')):
         return run['name'], 'skipped'
     os.makedirs(run_dir, exist_ok=True)
@@ -65,7 +72,7 @@ def execute(run, gpu):
 
 
 def main(_):
-    runs = SWEEPS[FLAGS.sweep]()
+    runs = load_runs(FLAGS.study)
     if FLAGS.dry_run:
         for run in runs:
             print(' '.join(build_command(run)))

@@ -1,6 +1,7 @@
 """Time one optimizer update on a single square weight matrix as a function of its width."""
 
 import csv
+import os
 import time
 
 import jax
@@ -12,7 +13,7 @@ from optim import make_optimizer
 FLAGS = flags.FLAGS
 flags.DEFINE_list('widths', ['256', '512', '1024', '2048'], 'Matrix widths.')
 flags.DEFINE_integer('repeats', 200, 'Timed updates per setting.')
-flags.DEFINE_string('output', 'results/bench_optimizer_step.csv', 'Output CSV.')
+flags.DEFINE_string('output', 'studies/03_step_time/results/bench_optimizer_step.csv', 'Output CSV.')
 
 # (label, optimizer name, overrides)
 SETTINGS = [
@@ -48,6 +49,7 @@ def time_update(name, overrides, width, repeats):
 
 def main(_):
     device = jax.devices()[0].device_kind
+    os.makedirs(os.path.dirname(FLAGS.output), exist_ok=True)
     with open(FLAGS.output, 'w', newline='') as f:
         writer = csv.writer(f)
         writer.writerow(['optimizer', 'width', 'ms_per_update', 'device'])

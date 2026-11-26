@@ -1,4 +1,4 @@
-"""Collect the logs of a sweep into results/<sweep>_eval.csv and results/<sweep>_train.csv."""
+"""Collect the logs of a study into studies/<study>/results/{eval,train}.csv."""
 
 import csv
 import glob
@@ -8,9 +8,9 @@ import os
 from absl import app, flags
 
 FLAGS = flags.FLAGS
-flags.DEFINE_string('sweep', None, 'Sweep name.', required=True)
+flags.DEFINE_string('study', None, 'Study directory name.', required=True)
 flags.DEFINE_string('save_dir', 'exp/', 'Save directory.')
-flags.DEFINE_string('output_dir', 'results/', 'Output directory.')
+flags.DEFINE_string('output_dir', None, 'Output directory (default: studies/<study>/results).')
 
 TRAIN_COLUMNS = {
     'time/epoch_time': 'sec_per_step',
@@ -83,15 +83,16 @@ def write_csv(path, rows):
 
 def main(_):
     eval_rows, train_rows = [], []
-    for flags_path in sorted(glob.glob(os.path.join(FLAGS.save_dir, FLAGS.sweep, '*', 'flags.json'))):
+    for flags_path in sorted(glob.glob(os.path.join(FLAGS.save_dir, FLAGS.study, '*', 'flags.json'))):
         run_dir = os.path.dirname(flags_path)
         info = run_info(run_dir)
         eval_rows += read_rows(os.path.join(run_dir, 'eval.csv'), EVAL_COLUMNS, info)
         train_rows += read_rows(os.path.join(run_dir, 'train.csv'), TRAIN_COLUMNS, info)
 
-    os.makedirs(FLAGS.output_dir, exist_ok=True)
-    write_csv(os.path.join(FLAGS.output_dir, f'{FLAGS.sweep}_eval.csv'), eval_rows)
-    write_csv(os.path.join(FLAGS.output_dir, f'{FLAGS.sweep}_train.csv'), train_rows)
+    output_dir = FLAGS.output_dir or os.path.join('studies', FLAGS.study, 'results')
+    os.makedirs(output_dir, exist_ok=True)
+    write_csv(os.path.join(output_dir, 'eval.csv'), eval_rows)
+    write_csv(os.path.join(output_dir, 'train.csv'), train_rows)
 
 
 if __name__ == '__main__':

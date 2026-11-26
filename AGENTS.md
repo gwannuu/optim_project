@@ -35,7 +35,7 @@ UNIST "Optimization for AI" (AI51101, 2026 가을) 팀 프로젝트입니다.
 - 커밋은 의미 단위로 나눕니다. 한 커밋에 한 가지 변경만 넣고, 리팩터링과 동작 변경을 섞지 않습니다.
 - 커밋 메시지는 명령형 영어 한 줄 요약으로 쓰고, 필요하면 본문에 이유를 적습니다.
 - rebase, squash, force push, push는 사용자가 요청할 때만 합니다.
-- 데이터셋, 체크포인트, wandb 로그, 실행 결과 원본은 커밋하지 않습니다. 리포트에 쓰는 집계 결과와 그림만 커밋합니다.
+- 데이터셋, 체크포인트, wandb 로그, 실행 결과(원본과 집계 모두)는 커밋하지 않습니다.
 
 ## 실험 규칙
 
@@ -58,17 +58,29 @@ UNIST "Optimization for AI" (AI51101, 2026 가을) 팀 프로젝트입니다.
 - 새 optimizer를 추가하면 최소한 "작은 문제에서 loss가 줄어든다"와 "target 파라미터가 변하지 않는다"를 확인하는 테스트를 함께 넣습니다.
 - 진단 지표(Q값, update 크기 등)는 학습 결과에 영향을 주지 않는 방식으로 기록합니다.
 
+## 실험 기록 (studies)
+
+측정이나 조사는 모두 `studies/NN_<slug>/` 아래의 study로 합니다. 채팅에서 돌려 보고 답하는 것으로 끝내지 않습니다.
+
+- **질문과 가설은 코드에**: study의 `sweep.py` 또는 측정 스크립트 맨 위 docstring에 무엇을 보려는지, 가설(H1, H2 …)과 각 가설을 무엇으로 판정하는지를 적습니다. study마다 README를 따로 만들지 않습니다.
+- **명령은 `run.sh`에**: 실제로 실행한 명령을 기계(desktop, server1 …)별로 전부 적습니다. Slurm 자원(`--gres`, `--cpus-per-task`, `--mem`)은 기계 간에 같게 두고, 다르면 이유를 주석으로 남깁니다.
+- **가설이 결과보다 먼저**: 실행 전에 `Add study NN: <질문>` 커밋(코드, 가설, `run.sh`)을 하고, 실행 후 `Record findings of study NN` 커밋에서 `studies/README.md`의 status와 finding을 채웁니다.
+- **결과 파일**: `studies/NN_<slug>/results/<machine>/`에 둡니다. git에는 올리지 않습니다. 측정 스크립트는 기계 정보, git commit, 실행 명령을 결과 옆에 함께 저장합니다.
+- **HTML로 확인**: 결과를 내거나 갱신하면 `uv run python -m analysis.report`로 `studies/index.html`과 study별 `results/index.html`을 다시 만듭니다. 사용자는 `python -m http.server --directory studies`로 띄워 폰 브라우저(Tailscale)에서 봅니다. 그림은 PDF와 함께 PNG로도 저장하고, 새 종류의 결과 파일이 생기면 report가 그것을 보여주는지 확인합니다.
+- **목차**: `studies/README.md`의 표가 유일한 목차입니다. finding은 한두 문장으로, 가설별 판정(지지, 기각, 판단 불가)이 드러나게 씁니다.
+- study에 기록되지 않은 숫자를 근거로 주장하지 않습니다. 부득이 언급할 때는 기록되지 않은 값임을 밝힙니다.
+
 ## 저장소 구조
 
-구현하면서 채워 나가고, 구조가 바뀌면 이 절과 README를 함께 갱신합니다.
+구조가 바뀌면 이 절과 README를 함께 갱신합니다.
 
 ```
 optim/      optimizer 생성 (Muon 변형 포함)
 rl/         IQL, ReBRAC 학습 코드 (기반 코드에서 가져옴), 진입점 rl/train.py
 cifar/      CIFAR-10 대조군 학습, 진입점 cifar/train.py
-configs/    task 하이퍼파라미터, sweep 정의
-scripts/    sweep 실행, optimizer step 시간 벤치마크
+configs/    task 하이퍼파라미터, learning rate 격자, run 생성 함수
+studies/    질문별 실험: run 목록 또는 측정 스크립트, run.sh, results/ (미추적)
+scripts/    study 실행 (run_sweep.py, Slurm job array)
 analysis/   로그 집계, 그림 생성
 tests/      optimizer 테스트
-results/    집계 결과와 그림 (원본 로그 제외)
 ```

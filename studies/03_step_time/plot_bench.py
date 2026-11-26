@@ -1,12 +1,14 @@
-"""Plot the time of one optimizer update against the matrix width (results/bench_optimizer_step.csv)."""
+"""Plot the time of one optimizer update against the matrix width (results/bench_optimizer_step.csv of this study)."""
+
+import os
 
 import matplotlib.pyplot as plt
 import pandas as pd
 from absl import app, flags
 
 FLAGS = flags.FLAGS
-flags.DEFINE_string('input', 'results/bench_optimizer_step.csv', 'Benchmark CSV.')
-flags.DEFINE_string('output', 'results/figures/bench_optimizer_step.pdf', 'Output figure.')
+flags.DEFINE_string('input', 'studies/03_step_time/results/bench_optimizer_step.csv', 'Benchmark CSV.')
+flags.DEFINE_string('output', 'studies/03_step_time/results/bench_optimizer_step.pdf', 'Output figure.')
 
 LABELS = {
     'adam': 'Adam',
@@ -33,6 +35,7 @@ def main(_):
     ax.legend(fontsize=7)
     fig.tight_layout()
     fig.savefig(FLAGS.output)
+    fig.savefig(os.path.splitext(FLAGS.output)[0] + '.png', dpi=150)
     print(FLAGS.output)
 
 

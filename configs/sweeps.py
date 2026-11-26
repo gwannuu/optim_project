@@ -1,6 +1,4 @@
-"""Experiment definitions. Each sweep is a list of runs created by `rl_run` or `cifar_run`."""
-
-import itertools
+"""Helpers for the run lists in studies/*/sweep.py. A run is a dict created by `rl_run` or `cifar_run`."""
 
 # Every optimizer is tuned over four learning rates, half a decade apart. The update scales of SGD and Muon
 # differ from Adam's, so their grids are shifted rather than shared.
@@ -53,42 +51,3 @@ def cifar_run(optimizer, lr, seed, epochs=30, width=64, **overrides):
     return dict(
         kind='cifar', name=name, optimizer=optimizer, lr=lr, seed=seed, epochs=epochs, width=width, overrides=overrides
     )
-
-
-def rl_lr():
-    """Learning-rate search for IQL on cube-single with a shortened training budget."""
-    return [
-        rl_run('cube-single', 'iql', optimizer, lr, seed=0, steps=200000)
-        for optimizer in MAIN_OPTIMIZERS
-        for lr in LR_GRIDS[optimizer]
-    ]
-
-
-def cifar_lr():
-    """Learning-rate search for the CIFAR-10 reference."""
-    return [cifar_run(optimizer, lr, seed=0) for optimizer in MAIN_OPTIMIZERS for lr in LR_GRIDS[optimizer]]
-
-
-def muon_variants(lr=1e-3):
-    """Compare orthogonalization methods. The SVD variant is slow, hence the narrower network and shorter run."""
-    return [
-        rl_run('cube-single', 'iql', optimizer, lr, seed=0, steps=100000, width=256, eval_interval=25000, **overrides)
-        for optimizer, overrides in MUON_VARIANTS
-    ]
-
-
-def timing():
-    """Short IQL runs without evaluation. Run them one at a time to measure the time per training step."""
-    settings = [(name, {}) for name in ['sgd', 'adam', 'adamw', 'amsgrad', 'adabelief']] + MUON_VARIANTS
-    runs = []
-    for (optimizer, overrides), width in itertools.product(settings, [256, 512, 1024]):
-        steps = 300 if optimizer == 'muon_svd' else 6000
-        runs.append(
-            rl_run(
-                'cube-single', 'iql', optimizer, 3e-4, seed=0, steps=steps, width=width, eval_interval=0, **overrides
-            )
-        )
-    return runs
-
-
-SWEEPS = {'rl_lr': rl_lr, 'cifar_lr': cifar_lr, 'muon_variants': muon_variants, 'timing': timing}

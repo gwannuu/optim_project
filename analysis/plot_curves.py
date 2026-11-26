@@ -1,4 +1,4 @@
-"""Plot learning curves of a sweep against gradient steps and against wall-clock time.
+"""Plot learning curves of a study against gradient steps and against wall-clock time.
 
 For every optimizer the learning rate with the best final score (mean over seeds) is selected. Wall-clock
 time is steps times the time per step, taken from --timing (measured one run at a time) when given and
@@ -12,10 +12,10 @@ import pandas as pd
 from absl import app, flags
 
 FLAGS = flags.FLAGS
-flags.DEFINE_string('sweep', None, 'Sweep name.', required=True)
+flags.DEFINE_string('study', None, 'Study directory name.', required=True)
 flags.DEFINE_string('metric', 'success', 'Evaluation column to plot (success or accuracy).')
-flags.DEFINE_string('timing', None, 'Aggregated train CSV of the timing sweep (optional).')
-flags.DEFINE_string('results_dir', 'results/', 'Directory with the aggregated CSV files.')
+flags.DEFINE_string('timing', None, 'Aggregated train CSV of the step-time study (optional).')
+flags.DEFINE_string('results_dir', None, 'Directory with eval.csv and train.csv (default: studies/<study>/results).')
 
 SETTING = ['optimizer', 'ns_steps', 'width']
 
@@ -38,8 +38,9 @@ def seconds_per_step(train, timing):
 
 
 def main(_):
-    evals = read(os.path.join(FLAGS.results_dir, f'{FLAGS.sweep}_eval.csv'))
-    train = read(os.path.join(FLAGS.results_dir, f'{FLAGS.sweep}_train.csv'))
+    results_dir = FLAGS.results_dir or os.path.join('studies', FLAGS.study, 'results')
+    evals = read(os.path.join(results_dir, 'eval.csv'))
+    train = read(os.path.join(results_dir, 'train.csv'))
     timing = read(FLAGS.timing) if FLAGS.timing else None
     step_time = seconds_per_step(train, timing)
 
@@ -70,10 +71,10 @@ def main(_):
     axes[0].legend(fontsize=7)
     fig.tight_layout()
 
-    output = os.path.join(FLAGS.results_dir, 'figures', f'{FLAGS.sweep}_curves.pdf')
-    os.makedirs(os.path.dirname(output), exist_ok=True)
-    fig.savefig(output)
-    print(output)
+    output = os.path.join(results_dir, 'curves')
+    for ext in ('.pdf', '.png'):
+        fig.savefig(output + ext, dpi=150)
+    print(output + '.pdf')
 
 
 if __name__ == '__main__':

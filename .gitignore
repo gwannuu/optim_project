@@ -11,3 +11,5 @@ data/
 *.pt
 *.ckpt
 /slurm/
+studies/*/results/
+studies/index.html

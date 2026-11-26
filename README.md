@@ -23,10 +23,10 @@ use (pass `--dataset_dir` to use another location) and CIFAR-10 to `data/`.
 optim/      optimizers: SGD, Adam, AdamW, AMSGrad, AdaBelief, Muon (Jordan / Kim & Oh / SVD)
 rl/         IQL and ReBRAC training (rl/train.py), adapted from the FQL codebase
 cifar/      CIFAR-10 training (cifar/train.py)
-configs/    task hyperparameters and sweep definitions
-scripts/    sweep runner and the optimizer step-time benchmark
+configs/    task hyperparameters and learning-rate grids
+studies/    one directory per experiment: run list, commands, results
+scripts/    sweep runner
 analysis/   aggregation of logs into CSV and plotting
-results/    aggregated CSV files and figures
 tests/      optimizer tests
 ```
 
@@ -48,34 +48,23 @@ actor can be given its own optimizer with `--agent.actor_optimizer` and `--agent
 
 ## Experiments
 
-Sweeps are defined in `configs/sweeps.py`. Finished runs are skipped, so a sweep can be resumed.
+Every experiment belongs to a study in `studies/` (see `studies/README.md` for the list). A study holds its
+run list or measurement script and a `run.sh` with the commands that were used. Finished runs are skipped,
+so a study can be resumed.
 
 ```bash
-uv run python -m scripts.run_sweep --sweep=<name> --gpus=0,1 --jobs_per_gpu=1
-uv run python -m analysis.aggregate --sweep=<name>
+uv run python -m scripts.run_sweep --study=01_lr_search_rl --gpus=0,1 --jobs_per_gpu=1
+uv run python -m analysis.aggregate --study=01_lr_search_rl      # studies/01_lr_search_rl/results/
+uv run python -m analysis.plot_curves --study=01_lr_search_rl --metric=success
+uv run python -m analysis.report                                  # studies/index.html and one page per study
+python -m http.server 8000 --directory studies                   # read the reports in a browser
 ```
 
-On a Slurm cluster the same sweep can be submitted as a job array, one GPU per run:
+On a Slurm cluster the runs of a study can be submitted as a job array, one GPU per run:
 
 ```bash
 mkdir -p slurm
-sbatch -J rl_lr --array=0-15 scripts/slurm/sweep.sbatch rl_lr ~/datasets/ogbench
-```
-
-| sweep | content | runs |
-|---|---|---|
-| `timing` | time per training step for every optimizer and width 256/512/1024 (run with one job) | 30 |
-| `rl_lr` | learning-rate search, IQL on cube-single, 200k steps | 16 |
-| `cifar_lr` | learning-rate search, CIFAR-10, 30 epochs | 16 |
-| `muon_variants` | Jordan, Kim & Oh (q = 1, 2, 3) and SVD orthogonalization, IQL, width 256 | 5 |
-
-Figures:
-
-```bash
-uv run python -m scripts.bench_optimizer_step       # results/bench_optimizer_step.csv
-uv run python -m analysis.plot_bench                # time per update vs. matrix width
-uv run python -m analysis.plot_curves --sweep=rl_lr --metric=success --timing=results/timing_train.csv
-uv run python -m analysis.plot_curves --sweep=cifar_lr --metric=accuracy
+sbatch -J lr_rl --array=0-15 scripts/slurm/sweep.sbatch 01_lr_search_rl ~/datasets/ogbench
 ```
 
 ## Protocol
@@ -84,7 +73,7 @@ uv run python -m analysis.plot_curves --sweep=cifar_lr --metric=accuracy
   hyperparameters are fixed to the defaults of the original papers.
 - Algorithm hyperparameters follow Table 6 of the FQL paper and do not depend on the optimizer.
 - Number of gradient steps, batch size, network and evaluation protocol are identical across optimizers.
-  Wall-clock comparisons use step times measured one run at a time (`timing` sweep).
+  Wall-clock comparisons use step times measured one run at a time (study `03_step_time`).
 - Target networks receive no optimizer update or weight decay. Weight decay and Muon act on kernels only;
   for Muon the remaining parameters use Adam.
 
