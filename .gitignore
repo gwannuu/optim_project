@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+.worktrees/
+# symlink to private lecture materials (Koofr)
+course_materials
+# experiment outputs
+exp/
+wandb/
+data/
+*.pt
+*.ckpt

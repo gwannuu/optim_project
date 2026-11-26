@@ -1,0 +1,38 @@
+[project]
+name = "optim-project"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "absl-py>=2.5.1",
+    "distrax>=0.1.9",
+    "flax>=0.12.12",
+    "jax[cuda12]>=0.12.1",
+    "matplotlib>=3.11.2",
+    "ml-collections>=1.1.0",
+    "numpy>=2.5.5",
+    "ogbench==1.1.0",
+    "optax>=0.2.9",
+    "tqdm>=4.70.1",
+    "wandb>=0.31.2",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+
+[tool.ruff.lint]
+# Same rule set the upstream FQL code was written against, plus import sorting.
+select = ["E4", "E7", "E9", "F", "I"]
+
+[tool.ruff.format]
+quote-style = "single"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
