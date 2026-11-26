@@ -10,13 +10,13 @@ import wandb
 from absl import app, flags
 from ml_collections import config_flags
 
-from agents import agents
-from envs.env_utils import make_env_and_datasets
 from optim import group_specs
-from utils.diagnostics import critic_spectra
-from utils.evaluation import evaluate
-from utils.flax_utils import save_agent
-from utils.log_utils import CsvLogger, get_exp_name, get_flag_dict, setup_wandb
+from rl.agents import agents
+from rl.envs.env_utils import make_env_and_datasets
+from rl.utils.diagnostics import critic_spectra
+from rl.utils.evaluation import evaluate
+from rl.utils.flax_utils import save_agent
+from rl.utils.log_utils import CsvLogger, get_exp_name, get_flag_dict, setup_wandb
 
 FLAGS = flags.FLAGS
 
@@ -34,7 +34,7 @@ flags.DEFINE_integer('eval_interval', 100000, 'Evaluation interval.')
 flags.DEFINE_integer('save_interval', 1000000, 'Saving interval (0 to disable).')
 flags.DEFINE_integer('eval_episodes', 50, 'Number of evaluation episodes.')
 
-config_flags.DEFINE_config_file('agent', 'agents/iql.py', lock_config=False)
+config_flags.DEFINE_config_file('agent', 'rl/agents/iql.py', lock_config=False)
 
 
 def get_git_commit():
@@ -121,6 +121,7 @@ def main(_):
 
     train_logger.close()
     eval_logger.close()
+    open(os.path.join(FLAGS.save_dir, 'done'), 'w').close()
 
 
 if __name__ == '__main__':

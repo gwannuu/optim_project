@@ -1,0 +1,80 @@
+"""Plot learning curves of a sweep against gradient steps and against wall-clock time.
+
+For every optimizer the learning rate with the best final score (mean over seeds) is selected. Wall-clock
+time is steps times the time per step, taken from --timing (measured one run at a time) when given and
+otherwise from the run's own log.
+"""
+
+import os
+
+import matplotlib.pyplot as plt
+import pandas as pd
+from absl import app, flags
+
+FLAGS = flags.FLAGS
+flags.DEFINE_string('sweep', None, 'Sweep name.', required=True)
+flags.DEFINE_string('metric', 'success', 'Evaluation column to plot (success or accuracy).')
+flags.DEFINE_string('timing', None, 'Aggregated train CSV of the timing sweep (optional).')
+flags.DEFINE_string('results_dir', 'results/', 'Directory with the aggregated CSV files.')
+
+SETTING = ['optimizer', 'ns_steps', 'width']
+
+
+def read(path):
+    df = pd.read_csv(path)
+    df['ns_steps'] = df['ns_steps'].fillna(0).astype(int)  # 0: not a Newton-Schulz optimizer.
+    return df
+
+
+def label(optimizer, ns_steps):
+    return f'{optimizer} (q={ns_steps})' if ns_steps else optimizer
+
+
+def seconds_per_step(train, timing):
+    """Median time per step of each setting, skipping the first log interval (it includes compilation)."""
+    source = timing if timing is not None else train
+    source = source[source['step'] > source.groupby('run')['step'].transform('min')]
+    return source.groupby(SETTING)['sec_per_step'].median()
+
+
+def main(_):
+    evals = read(os.path.join(FLAGS.results_dir, f'{FLAGS.sweep}_eval.csv'))
+    train = read(os.path.join(FLAGS.results_dir, f'{FLAGS.sweep}_train.csv'))
+    timing = read(FLAGS.timing) if FLAGS.timing else None
+    step_time = seconds_per_step(train, timing)
+
+    final = evals[evals['step'] == evals.groupby('run')['step'].transform('max')]
+    final = final.groupby(SETTING + ['lr'])[FLAGS.metric].mean().reset_index()
+
+    fig, axes = plt.subplots(1, 3, figsize=(11, 3.2))
+    for (optimizer, ns_steps, width), group in final.groupby(SETTING):
+        name = label(optimizer, ns_steps)
+        best_lr = group.loc[group[FLAGS.metric].idxmax(), 'lr']
+        setting = (evals['optimizer'] == optimizer) & (evals['ns_steps'] == ns_steps) & (evals['width'] == width)
+        runs = evals[setting & (evals['lr'] == best_lr)]
+        curve = runs.groupby('step')[FLAGS.metric].agg(['mean', 'std']).fillna(0.0)
+        seconds = curve.index * step_time.get((optimizer, ns_steps, width), float('nan'))
+
+        for ax, x in ((axes[0], curve.index), (axes[1], seconds / 60)):
+            ax.plot(x, curve['mean'], marker='o', markersize=3, label=f'{name}, lr={best_lr:g}')
+            ax.fill_between(x, curve['mean'] - curve['std'], curve['mean'] + curve['std'], alpha=0.2)
+        axes[2].plot(group['lr'], group[FLAGS.metric], marker='o', label=name)
+
+    axes[0].set_xlabel('gradient steps')
+    axes[1].set_xlabel('wall-clock time (min)')
+    axes[2].set_xlabel('learning rate')
+    axes[2].set_xscale('log')
+    for ax in axes:
+        ax.set_ylabel(FLAGS.metric)
+        ax.grid(alpha=0.3)
+    axes[0].legend(fontsize=7)
+    fig.tight_layout()
+
+    output = os.path.join(FLAGS.results_dir, 'figures', f'{FLAGS.sweep}_curves.pdf')
+    os.makedirs(os.path.dirname(output), exist_ok=True)
+    fig.savefig(output)
+    print(output)
+
+
+if __name__ == '__main__':
+    app.run(main)

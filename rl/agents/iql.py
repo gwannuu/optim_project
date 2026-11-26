@@ -7,8 +7,8 @@ import jax.numpy as jnp
 import ml_collections
 
 from optim import make_network_optimizer
-from utils.flax_utils import ModuleDict, TrainState, nonpytree_field
-from utils.networks import Actor, Value
+from rl.utils.flax_utils import ModuleDict, TrainState, nonpytree_field
+from rl.utils.networks import Actor, Value
 
 
 class IQLAgent(flax.struct.PyTreeNode):

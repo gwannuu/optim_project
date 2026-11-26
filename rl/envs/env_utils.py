@@ -6,7 +6,7 @@ import gymnasium
 import numpy as np
 import ogbench
 
-from utils.datasets import Dataset
+from rl.utils.datasets import Dataset
 
 
 class EpisodeMonitor(gymnasium.Wrapper):

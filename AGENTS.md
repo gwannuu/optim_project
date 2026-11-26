@@ -63,11 +63,12 @@ UNIST "Optimization for AI" (AI51101, 2026 가을) 팀 프로젝트입니다.
 구현하면서 채워 나가고, 구조가 바뀌면 이 절과 README를 함께 갱신합니다.
 
 ```
-agents/      IQL, ReBRAC (기반 코드에서 가져옴)
-optim/       optimizer 생성과 등록
-configs/     실험 설정 (task, optimizer, sweep 정의)
-scripts/     sweep 실행, 결과 집계, 그림 생성
-tests/       optimizer와 agent 테스트
-results/     집계 결과와 그림 (원본 로그 제외)
-report/      리포트와 발표 자료
+optim/      optimizer 생성 (Muon 변형 포함)
+rl/         IQL, ReBRAC 학습 코드 (기반 코드에서 가져옴), 진입점 rl/train.py
+cifar/      CIFAR-10 대조군 학습, 진입점 cifar/train.py
+configs/    task 하이퍼파라미터, sweep 정의
+scripts/    sweep 실행, optimizer step 시간 벤치마크
+analysis/   로그 집계, 그림 생성
+tests/      optimizer 테스트
+results/    집계 결과와 그림 (원본 로그 제외)
 ```

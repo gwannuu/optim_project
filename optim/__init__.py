@@ -83,10 +83,16 @@ def group_specs(config):
     return {CRITIC: spec(critic_name, config['lr']), ACTOR: spec(actor_name, actor_lr)}
 
 
-def _labels(tree, group):
+def _labels(tree, prefix):
     if isinstance(tree, dict):
-        return {k: f'{group}/kernel' if k == 'kernel' else _labels(v, group) for k, v in tree.items()}
-    return f'{group}/other'
+        return {k: f'{prefix}kernel' if k == 'kernel' else _labels(v, prefix) for k, v in tree.items()}
+    return f'{prefix}other'
+
+
+def make_param_optimizer(name, lr, params, **overrides):
+    """Create optimizer `name` for a plain parameter tree (kernels and other parameters handled separately)."""
+    kernel_tx, other_tx = make_optimizer(name, lr, **overrides)
+    return optax.multi_transform({'kernel': kernel_tx, 'other': other_tx}, _labels(params, ''))
 
 
 def make_network_optimizer(config, params):
@@ -101,5 +107,5 @@ def make_network_optimizer(config, params):
     labels = {}
     for key, sub in params.items():
         group = group_of(key)
-        labels[key] = _labels(sub, group) if group != FROZEN else jax.tree_util.tree_map(lambda _: FROZEN, sub)
+        labels[key] = _labels(sub, f'{group}/') if group != FROZEN else jax.tree_util.tree_map(lambda _: FROZEN, sub)
     return optax.multi_transform(transforms, labels)

@@ -4,10 +4,10 @@ import numpy as np
 import optax
 import pytest
 
-from agents import agents
-from agents.iql import get_config as iql_config
-from agents.rebrac import get_config as rebrac_config
 from optim import OPTIMIZER_DEFAULTS, group_specs, make_optimizer
+from rl.agents import agents
+from rl.agents.iql import get_config as iql_config
+from rl.agents.rebrac import get_config as rebrac_config
 
 OBS_DIM, ACTION_DIM, BATCH = 7, 3, 32
 CONFIGS = {'iql': iql_config, 'rebrac': rebrac_config}
@@ -165,3 +165,24 @@ def test_actor_can_use_a_different_optimizer_and_learning_rate():
 def test_unknown_optimizer_is_rejected():
     with pytest.raises(ValueError, match='Unknown optimizer'):
         make_optimizer('not-an-optimizer', 1e-3)
+
+
+def test_muon_flattens_convolution_kernels():
+    grads = jnp.asarray(np.random.default_rng(0).normal(size=(3, 3, 4, 8)), dtype=jnp.float32)
+    update = kernel_update('muon_svd', grads, lr=1.0)
+    assert update.shape == grads.shape
+    singular_values = np.linalg.svd(update.reshape(36, 8), compute_uv=False)
+    np.testing.assert_allclose(singular_values, 1.0, rtol=2e-3)
+
+
+def test_param_optimizer_updates_a_cnn():
+    from cifar.model import CNN
+    from optim import make_param_optimizer
+
+    model = CNN(width=8)
+    images = jnp.asarray(np.random.default_rng(0).normal(size=(4, 32, 32, 3)), dtype=jnp.float32)
+    params = model.init(jax.random.PRNGKey(0), images)['params']
+    tx = make_param_optimizer('muon', 1e-2, params)
+    grads = jax.grad(lambda p: model.apply({'params': p}, images).sum())(params)
+    updates, _ = tx.update(grads, tx.init(params), params)
+    assert all(np.all(np.isfinite(u)) and np.any(u != 0) for u in jax.tree_util.tree_leaves(updates))

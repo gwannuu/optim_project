@@ -12,6 +12,7 @@ dependencies = [
     "numpy>=2.5.5",
     "ogbench==1.1.0",
     "optax>=0.2.9",
+    "pandas>=3.1.1",
     "tqdm>=4.70.1",
     "wandb>=0.31.2",
 ]

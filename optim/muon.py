@@ -41,12 +41,24 @@ def make_orthogonalizer(method, ns_steps=5):
 
 
 def orthogonalize(x, fn):
-    """Apply `fn` to a matrix, or to every matrix of a stacked (ensemble, in, out) kernel."""
+    """Apply `fn` to a kernel viewed as a matrix.
+
+    Dense kernels are used as they are, stacked (ensemble, in, out) kernels are handled one member at a time,
+    and convolution kernels (h, w, in, out) are flattened to (h * w * in, out).
+    """
     if x.ndim == 2:
         return fn(x)
     if x.ndim == 3:
         return jax.vmap(fn)(x)
-    raise ValueError(f'Muon expects 2D or 3D kernels, got shape {x.shape}')
+    if x.ndim == 4:
+        return fn(x.reshape(-1, x.shape[-1])).reshape(x.shape)
+    raise ValueError(f'Unsupported kernel shape for Muon: {x.shape}')
+
+
+def fan_in_and_out(shape):
+    if len(shape) == 4:
+        return shape[0] * shape[1] * shape[2], shape[3]
+    return shape[-2], shape[-1]
 
 
 class ScaleByMuonState(NamedTuple):
@@ -68,7 +80,7 @@ def scale_by_muon(orth_fn, beta=0.95, nesterov=True):
             updates = momentum
 
         def direction(u):
-            fan_in, fan_out = u.shape[-2], u.shape[-1]
+            fan_in, fan_out = fan_in_and_out(u.shape)
             return orthogonalize(u, orth_fn) * jnp.sqrt(jnp.maximum(1.0, fan_out / fan_in))
 
         return jax.tree_util.tree_map(direction, updates), ScaleByMuonState(momentum=momentum)
