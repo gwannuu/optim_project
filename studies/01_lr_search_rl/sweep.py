@@ -11,5 +11,5 @@ def runs():
     return [
         rl_run('cube-single', 'iql', optimizer, lr, seed=0, steps=200000)
         for optimizer in MAIN_OPTIMIZERS
-        for lr in LR_GRIDS[optimizer]
+        for lr in LR_GRIDS['rl'][optimizer]
     ]

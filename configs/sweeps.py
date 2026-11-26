@@ -1,16 +1,28 @@
 """Helpers for the run lists in studies/*/sweep.py. A run is a dict created by `rl_run` or `cifar_run`."""
 
-# Every optimizer is tuned over four learning rates, half a decade apart. The update scales of SGD and Muon
-# differ from Adam's, so their grids are shifted rather than shared.
+# Every optimizer is tuned over six learning rates, half a decade apart. The update scales of SGD and Muon
+# differ from Adam's, so their grids are shifted rather than shared. The first search used four values per
+# optimizer; RL preferred the smallest and CIFAR-10 the largest of them, so each grid was extended by two
+# values on that side.
 LR_GRIDS = {
-    'sgd': [1e-3, 3e-3, 1e-2, 3e-2],
-    'adam': [1e-4, 3e-4, 1e-3, 3e-3],
-    'adamw': [1e-4, 3e-4, 1e-3, 3e-3],
-    'amsgrad': [1e-4, 3e-4, 1e-3, 3e-3],
-    'adabelief': [1e-4, 3e-4, 1e-3, 3e-3],
-    'muon': [3e-4, 1e-3, 3e-3, 1e-2],
-    'muon_taylor': [3e-4, 1e-3, 3e-3, 1e-2],
-    'muon_svd': [3e-4, 1e-3, 3e-3, 1e-2],
+    'rl': {
+        'sgd': [1e-4, 3e-4, 1e-3, 3e-3, 1e-2, 3e-2],
+        'adam': [1e-5, 3e-5, 1e-4, 3e-4, 1e-3, 3e-3],
+        'adamw': [1e-5, 3e-5, 1e-4, 3e-4, 1e-3, 3e-3],
+        'muon': [3e-5, 1e-4, 3e-4, 1e-3, 3e-3, 1e-2],
+    },
+    'cifar': {
+        'sgd': [1e-3, 3e-3, 1e-2, 3e-2, 1e-1, 3e-1],
+        'adam': [1e-4, 3e-4, 1e-3, 3e-3, 1e-2, 3e-2],
+        'adamw': [1e-4, 3e-4, 1e-3, 3e-3, 1e-2, 3e-2],
+        'muon': [3e-4, 1e-3, 3e-3, 1e-2, 3e-2, 1e-1],
+    },
+}
+# Learning rates chosen by analysis/select_lr.py from studies 01 and 02 (server1 results). None is at the
+# edge of its grid.
+TUNED_LR = {
+    'rl': {'sgd': 1e-3, 'adam': 1e-4, 'adamw': 3e-4, 'muon': 1e-4},
+    'cifar': {'sgd': 1e-1, 'adam': 1e-2, 'adamw': 3e-3, 'muon': 1e-2},
 }
 MAIN_OPTIMIZERS = ['sgd', 'adam', 'adamw', 'muon']
 

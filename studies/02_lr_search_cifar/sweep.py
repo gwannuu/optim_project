@@ -7,4 +7,4 @@ from configs.sweeps import LR_GRIDS, MAIN_OPTIMIZERS, cifar_run
 
 
 def runs():
-    return [cifar_run(optimizer, lr, seed=0) for optimizer in MAIN_OPTIMIZERS for lr in LR_GRIDS[optimizer]]
+    return [cifar_run(optimizer, lr, seed=0) for optimizer in MAIN_OPTIMIZERS for lr in LR_GRIDS['cifar'][optimizer]]
