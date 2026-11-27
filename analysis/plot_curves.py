@@ -1,8 +1,8 @@
 """Plot learning curves of a study against gradient steps and against wall-clock time.
 
 For every optimizer the learning rate with the best final score (mean over seeds) is selected. Wall-clock
-time is steps times the time per step, taken from --timing (measured one run at a time) when given and
-otherwise from the run's own log.
+time is steps times the time per step. With --breakdown it is the `loop` time of study 04 (one run alone on
+the machine), with --timing the logged time of the step-time study, and otherwise the run's own log.
 """
 
 import os
@@ -15,6 +15,7 @@ FLAGS = flags.FLAGS
 flags.DEFINE_string('study', None, 'Study directory name.', required=True)
 flags.DEFINE_string('metric', 'success', 'Evaluation column to plot (success or accuracy).')
 flags.DEFINE_string('timing', None, 'Aggregated train CSV of the step-time study (optional).')
+flags.DEFINE_string('breakdown', None, 'CSV written by studies/04_step_time_breakdown/measure.py (optional).')
 flags.DEFINE_string('results_dir', None, 'Directory with eval.csv and train.csv (default: studies/<study>/results).')
 
 SETTING = ['optimizer', 'ns_steps', 'width']
@@ -37,12 +38,28 @@ def seconds_per_step(train, timing):
     return source.groupby(SETTING)['sec_per_step'].median()
 
 
+# Labels of study 04. AdamW was not measured there; its step differs from Adam's by one multiply-add per
+# parameter, so Adam's time is used for it.
+BREAKDOWN_LABEL = {('sgd', 0): 'sgd', ('adam', 0): 'adam', ('adamw', 0): 'adam', ('muon', 5): 'muon_jordan_q5'}
+
+
+def breakdown_seconds_per_step(path, settings):
+    """Median `loop` time of study 04 for every (optimizer, ns_steps, width) in settings."""
+    df = pd.read_csv(path)
+    loop = df[df['quantity'] == 'loop'].groupby(['optimizer', 'width'])['ms'].median() / 1000
+    return pd.Series({s: loop[(BREAKDOWN_LABEL[s[:2]], s[2])] for s in settings})
+
+
 def main(_):
     results_dir = FLAGS.results_dir or os.path.join('studies', FLAGS.study, 'results')
     evals = read(os.path.join(results_dir, 'eval.csv'))
     train = read(os.path.join(results_dir, 'train.csv'))
     timing = read(FLAGS.timing) if FLAGS.timing else None
-    step_time = seconds_per_step(train, timing)
+    if FLAGS.breakdown:
+        settings = evals[SETTING].drop_duplicates().itertuples(index=False, name=None)
+        step_time = breakdown_seconds_per_step(FLAGS.breakdown, settings)
+    else:
+        step_time = seconds_per_step(train, timing)
 
     final = evals[evals['step'] == evals.groupby('run')['step'].transform('max')]
     final = final.groupby(SETTING + ['lr'])[FLAGS.metric].mean().reset_index()

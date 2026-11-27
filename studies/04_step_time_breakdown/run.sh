@@ -11,5 +11,5 @@ sbatch -w node1 studies/04_step_time_breakdown/measure.sbatch server1
 # server2 = node2 (EPYC 7513, RTX 3090)
 sbatch -w node2 studies/04_step_time_breakdown/measure.sbatch server2
 
-# figure: results/step_time_vs_width.pdf, one panel per machine
+# figures: results/step_time_vs_width.pdf and gpu_share_vs_width.pdf, one panel per machine; table: results/split.csv
 PYTHONPATH=. uv run python studies/04_step_time_breakdown/plot.py

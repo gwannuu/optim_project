@@ -33,7 +33,6 @@ flags.DEFINE_integer('ns_steps', None, 'Newton-Schulz steps for Muon (default: o
 flags.DEFINE_integer('epochs', 30, 'Number of epochs.')
 flags.DEFINE_integer('batch_size', 512, 'Batch size.')
 flags.DEFINE_integer('width', 64, 'Number of channels in the first stage.')
-flags.DEFINE_integer('log_interval', 100, 'Logging interval in steps.')
 
 
 def augment(rng, images):
@@ -104,24 +103,21 @@ def main(_):
     steps_per_epoch = train_images.shape[0] // FLAGS.batch_size
     np_rng = np.random.default_rng(FLAGS.seed)
     step = 0
-    last_time = time.time()
 
     for epoch in tqdm.trange(FLAGS.epochs):
         permutation = np_rng.permutation(train_images.shape[0])
+        epoch_start = time.time()
         for i in range(steps_per_epoch):
             idxs = jnp.asarray(permutation[i * FLAGS.batch_size : (i + 1) * FLAGS.batch_size])
             rng, step_rng = jax.random.split(rng)
             params, opt_state, loss = train_step(params, opt_state, step_rng, idxs)
             step += 1
-            if step % FLAGS.log_interval == 0:
-                loss = float(loss)  # Also waits for the pending updates, so that the timing below is accurate.
-                metrics = {'training/loss': loss, 'time/epoch_time': (time.time() - last_time) / FLAGS.log_interval}
-                train_logger.log(metrics, step=step)
-                last_time = time.time()
+        loss = float(loss)  # Also waits for the pending updates, so that the timing below is accurate.
+        seconds_per_step = (time.time() - epoch_start) / steps_per_epoch
+        train_logger.log({'training/loss': loss, 'time/epoch_time': seconds_per_step}, step=step)
 
         test_loss, test_accuracy = evaluate(params)
         eval_logger.log({'evaluation/loss': float(test_loss), 'evaluation/accuracy': float(test_accuracy)}, step=step)
-        last_time = time.time()
 
     train_logger.close()
     eval_logger.close()
