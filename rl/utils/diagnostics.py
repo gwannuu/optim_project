@@ -40,4 +40,7 @@ def critic_spectra(agent, batch):
         kernels = jnp.concatenate(_hidden_kernels(tree['modules_critic']), axis=0)
         for key, value in _spectrum_stats(kernels).items():
             info[f'spectrum/critic_{name}_{key}'] = value
+        # The same stable rank for each hidden layer separately (averaged over the critics of the ensemble).
+        for index, kernel in enumerate(_hidden_kernels(tree['modules_critic'])):
+            info[f'spectrum/critic_{name}_srank_layer{index + 1}'] = _spectrum_stats(kernel)['srank']
     return info

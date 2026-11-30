@@ -13,3 +13,4 @@ data/
 /slurm/
 studies/*/results/
 studies/index.html
+/figures/

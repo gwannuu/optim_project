@@ -4,8 +4,8 @@ Course project for AI51101 Optimization for AI (UNIST, Fall 2026).
 
 Muon orthogonalizes the momentum of every weight matrix before the update. Its analysis and experiments are
 set in supervised learning with a fixed objective. This repository checks how it behaves in offline RL (IQL
-and ReBRAC on OGBench), where the networks are small MLPs trained with batch size 256 on bootstrapped
-targets, and compares against SGD with momentum, Adam and AdamW. A CIFAR-10 CNN trained with the same
+on two OGBench tasks, cube-single and antmaze-large), where the networks are small MLPs trained with batch
+size 256 on bootstrapped targets, and compares against SGD with momentum, Adam and AdamW. A CIFAR-10 CNN trained with the same
 optimizer code serves as the supervised reference.
 
 ## Setup
@@ -21,7 +21,7 @@ use (pass `--dataset_dir` to use another location) and CIFAR-10 to `data/`.
 
 ```
 optim/      optimizers: SGD, Adam, AdamW, AMSGrad, AdaBelief, Muon (Jordan / Kim & Oh / SVD)
-rl/         IQL and ReBRAC training (rl/train.py), adapted from the FQL codebase
+rl/         IQL training (rl/train.py), adapted from the FQL codebase; ReBRAC is included but was not used
 cifar/      CIFAR-10 training (cifar/train.py)
 configs/    task hyperparameters and learning-rate grids
 studies/    one directory per experiment: run list, commands, results
@@ -57,6 +57,7 @@ uv run python -m scripts.run_sweep --study=01_lr_search_rl --gpus=0,1 --jobs_per
 uv run python -m analysis.aggregate --study=01_lr_search_rl      # studies/01_lr_search_rl/results/
 uv run python -m analysis.plot_curves --study=01_lr_search_rl --metric=success
 uv run python -m analysis.report                                  # studies/index.html and one page per study
+uv run python -m analysis.figures                                 # figures of the report, from all studies
 python -m http.server 8000 --directory studies                   # read the reports in a browser
 ```
 
@@ -69,13 +70,19 @@ sbatch -J lr_rl --array=0-15 scripts/slurm/sweep.sbatch 01_lr_search_rl ~/datase
 
 ## Protocol
 
-- Each optimizer is tuned over four learning rates (`LR_GRIDS` in `configs/sweeps.py`); all other optimizer
+- Each optimizer is tuned over six learning rates, half a decade apart (`LR_GRIDS` in `configs/sweeps.py`), on
+  a seed that is not used for the reported runs; all other optimizer
   hyperparameters are fixed to the defaults of the original papers.
 - Algorithm hyperparameters follow Table 6 of the FQL paper and do not depend on the optimizer.
 - Number of gradient steps, batch size, network and evaluation protocol are identical across optimizers.
-  Wall-clock comparisons use step times measured one run at a time (study `03_step_time`).
+  Wall-clock comparisons use step times measured one run at a time (study `04_step_time_breakdown`).
 - Target networks receive no optimizer update or weight decay. Weight decay and Muon act on kernels only;
   for Muon the remaining parameters use Adam.
+
+## Results
+
+The question, hypotheses, commands and finding of every study are listed in `studies/README.md`. Result files
+are not tracked; they are produced by the commands in the `run.sh` of each study.
 
 ## Tests
 

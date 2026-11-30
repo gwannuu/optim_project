@@ -24,6 +24,10 @@ Timed quantities, in ms, for every optimizer and width:
 H1 compares scan with loop, H2 and H5 compare machines, H3 adds log / log_interval to loop and checks
 it against study 03, H4 compares optimizers on scan.
 
+Added later (--settings=iterations): the same quantities for Jordan's coefficients with q = 1 to 5 and for the
+exact SVD, because studies 05 and 10 compare these variants by success rate only.
+  H6  The GPU time grows linearly in q, and the exact SVD costs far more than five iterations.
+
 Seen over the width (plot.py), a host-bound step predicts that `loop` stays flat at a floor common to all
 optimizers while the width is small and leaves it once the GPU part exceeds the floor, Muon at a smaller
 width than Adam, whereas `scan` grows with the width from the start. A slower CPU raises the floor and
@@ -55,13 +59,23 @@ flags.DEFINE_integer('steps', 300, 'Steps per timed block.')
 flags.DEFINE_integer('repeats', 5, 'Timed blocks per quantity.')
 flags.DEFINE_string('output_dir', 'studies/04_step_time_breakdown/results', 'Output directory.')
 
+flags.DEFINE_enum('settings', 'optimizers', ['optimizers', 'iterations'], 'Which list of SETTINGS to time.')
+
 # (label, optimizer name, config overrides)
-SETTINGS = [
-    ('sgd', 'sgd', {}),
-    ('adam', 'adam', {}),
-    ('muon_taylor_q3', 'muon_taylor', {'ns_steps': 3}),
-    ('muon_jordan_q5', 'muon', {'ns_steps': 5}),
-]
+SETTINGS = {
+    'optimizers': [
+        ('sgd', 'sgd', {}),
+        ('adam', 'adam', {}),
+        ('muon_taylor_q3', 'muon_taylor', {'ns_steps': 3}),
+        ('muon_jordan_q5', 'muon', {'ns_steps': 5}),
+    ],
+    # Added for studies 05 and 10: what an iteration costs, and what the exact SVD costs.
+    'iterations': [
+        ('adam', 'adam', {}),
+        *[(f'muon_jordan_q{q}', 'muon', {'ns_steps': q}) for q in range(1, 6)],
+        ('muon_svd', 'muon_svd', {}),
+    ],
+}
 
 
 def make_agent(optimizer, overrides, width, example_batch):
@@ -163,7 +177,7 @@ def main(_):
 
     rows = []
     for width in map(int, FLAGS.widths):
-        for label, optimizer, overrides in SETTINGS:
+        for label, optimizer, overrides in SETTINGS[FLAGS.settings]:
             agent, config = make_agent(optimizer, overrides, width, example_batch)
             for quantity, (fn, steps) in measure(agent, config, train_dataset, val_dataset, FLAGS.steps).items():
                 jax.block_until_ready(fn())  # Compilation and warm-up.
