@@ -1,0 +1,548 @@
+\documentclass[10pt]{article}
+\usepackage[a4paper,margin=0.85in]{geometry}
+\usepackage{xcolor}
+\usepackage{amsmath,amssymb,graphicx,booktabs,caption,subcaption,microtype,enumitem}
+\usepackage[colorlinks,allcolors=blue!50!black]{hyperref}
+\usepackage{times}
+\captionsetup{font=small,labelfont=bf,skip=4pt}
+\setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\floatsep}{6pt plus 2pt minus 2pt}
+\setlist{nosep,leftmargin=1.4em}
+\graphicspath{{../talk/media/}}
+\newcommand{\polar}{\operatorname{Polar}}
+
+\title{\vspace{-1.2cm}Do the Claims for Muon Hold in Offline Reinforcement Learning?\\[2pt]
+\large Per step, per second, and per Newton--Schulz iteration}
+\author{Gwanwoo Choi\\ \small AI51101 Optimization for AI, UNIST, Fall 2026 \quad
+\small Code: \url{https://github.com/gwannuu/optim_project}}
+\date{}
+
+\begin{document}
+\maketitle
+\vspace{-0.9cm}
+
+\begin{abstract}\noindent
+Muon orthogonalizes the momentum of every weight matrix before the update. The literature makes three claims
+for it: it needs fewer steps than Adam, the orthogonalization is cheap enough that it also wins in wall-clock
+time, and a few Newton--Schulz iterations are as good as an exact SVD. All of the evidence comes from
+supervised learning. We test the three claims in offline reinforcement learning, with implicit Q-learning (IQL)
+on two OGBench tasks, and use a CIFAR-10 CNN trained with the same optimizer code as a supervised reference.
+In the supervised reference the first two claims reproduce. In IQL, Muon is not faster than Adam at the resolution of our
+evaluations. On the task where learning rates were tuned (cube-single) it keeps a success rate of $0.90$ over one
+million steps while Adam declines to $0.61$; on a second task (antmaze-large) with the same learning rate the
+order is reversed, and Muon collapses to $0.05$ while Adam ends at $0.39$. The cost claim does not transfer: on the GPU a Muon step costs
+$5\times$ an Adam step at width 512 and $19\times$ at width 2048, and whether this is paid in wall-clock
+time depends on how fast the host CPU is. An approximate orthogonalization is as good as the exact one, but
+one to three iterations are not enough in this problem, and the coefficients with a convergence proof are not enough even with five: the success rate rises with how orthogonal the update is. In short, Muon is not much better than Adam at its peak; on cube-single its strength is stability, over a long
+run and across widths, and its weakness is wall-clock time, but the reversed result on antmaze-large means
+that this is a tendency and not an established result. The study has two tasks and one algorithm, the second task without a
+learning-rate search, and several conclusions depend on a search with one seed; we list these limits
+explicitly.
+\end{abstract}
+
+\section{Problem setup}
+
+\paragraph{Muon.}
+For a weight matrix $W$ with gradient $G_t$, Muon \cite{jordan2024muon} keeps a
+momentum $M_t=\beta M_{t-1}+(1-\beta)G_t$ and updates
+\begin{equation}
+W_{t+1}=W_t-\eta\,\polar(M_t),\qquad \polar(M_t)=UV^\top \ \text{ for the reduced SVD } M_t=U\Sigma V^\top .
+\label{eq:muon}
+\end{equation}
+The update is the steepest-descent direction under the spectral norm \cite{bernstein2024old}: every singular
+direction of the momentum moves by the same amount $\eta$, regardless of its singular value. The polar factor
+is not computed with an SVD. After normalizing $X_0=M_t/\|M_t\|_F$, one applies $q$ Newton--Schulz iterations
+\begin{equation}
+X_{k+1}=c_1X_k+c_3\,(X_kX_k^\top)X_k+c_5\,(X_kX_k^\top)^2X_k ,
+\label{eq:ns}
+\end{equation}
+which only need matrix products \cite{higham2008functions}. Each iteration maps every singular value $\sigma$ to
+$c_1\sigma+c_3\sigma^3+c_5\sigma^5$ and leaves the singular vectors unchanged. Two sets of coefficients are in use.
+\emph{Jordan's coefficients} $(c_1,c_3,c_5)=(3.4445,-4.7750,2.0315)$ are tuned for $q=5$
+\cite{jordan2024muon}; they inflate small singular values quickly but do not converge to exactly one.
+\emph{Kim and Oh's coefficients} $(15/8,-5/4,3/8)$ converge to the polar factor, and Muon with $q$ such
+iterations is proved to converge at the rate of the SVD version up to a factor that tends to one doubly
+exponentially in $q$ \cite{kim2026convergence}.
+
+\paragraph{Three claims.}
+We summarize the literature on Muon \cite{jordan2024muon,liu2025muon,kim2026convergence} in three claims.
+\textbf{(C1)~Better per step:} Muon reaches a given loss in fewer steps than Adam \cite{kingma2015adam} and SGD
+with momentum. \textbf{(C2)~Cheap:} the orthogonalization is a small overhead, so Muon also wins per unit of
+time. \textbf{(C3)~A few iterations are enough:} two or three Newton--Schulz iterations behave like the exact polar
+factor \cite{kim2026convergence}. The evidence for all three is from image classifiers and language models.
+
+\paragraph{Why offline RL may differ.}
+Offline RL \cite{levine2020offline} trains a policy from a fixed dataset. Three of its properties could break
+the claims. (i)~The objective moves: the critic regresses onto its own bootstrapped estimate, whereas the
+analysis of \cite{kim2026convergence} assumes a fixed smooth objective. (ii)~A lower training loss is not a
+better policy, and long training is known to degrade value networks through loss of rank or plasticity
+\cite{kumar2021implicit,lyle2022understanding}, so the quantity of interest is the success rate over a long
+run. (iii)~The networks are small MLPs with batch size $B=256$. For a dense layer of width $m$ the forward and
+backward pass costs $O(Bm^2)$, and the $q$ iterations of \eqref{eq:ns} cost $3q$ products of $m\times m$
+matrices, $O(q\,m^3)$. The cost of Muon relative to the gradient therefore scales like
+\begin{equation}
+\frac{\text{cost of orthogonalization}}{\text{cost of gradient}}\;\propto\;\frac{q\,m^3}{B\,m^2}=\frac{q\,m}{B}.
+\label{eq:ratio}
+\end{equation}
+In a convolutional network the same kernel is applied at every spatial position, which multiplies the gradient
+cost but not the size of the matrix, so the orthogonalization is hidden. In an MLP nothing hides it. Our prediction
+before running the experiments was that C2 is the claim most at risk, and more so for wider networks.
+
+\section{Related work}
+
+\paragraph{Muon and its theory.}
+Updating a weight matrix along the polar factor of its gradient is steepest descent under the spectral norm,
+an idea that goes back to spectral descent \cite{carlson2015preconditioned}. Bernstein and Newhouse
+\cite{bernstein2024old} revisit it and show that Shampoo without accumulation reduces to the same update. Muon \cite{jordan2024muon} made it practical by adding momentum and replacing the
+SVD with a few Newton--Schulz iterations, and set speed records on CIFAR-10 and NanoGPT; Liu et
+al.\ \cite{liu2025muon} report that it scales to large language models with about half the compute of AdamW
+for the same loss. Convergence analyses first treated an idealized Muon with an exact polar factor (see the
+references in \cite{kim2026convergence}). Kim and Oh \cite{kim2026convergence} close this gap: they analyze the
+algorithm with $q$ Newton--Schulz iterations, show that the price of the approximation is a constant that tends to
+one doubly exponentially in $q$ and improves with the degree of the polynomial, and show that Muon removes a
+square-root-of-rank factor that SGD with momentum pays. Their cost model compares matrix products against
+an SVD and their experiments are on image classifiers and language models. None of these works evaluates Muon on reinforcement
+learning, and none discusses the cost relative to the gradient for small dense networks.
+
+\paragraph{Optimization in deep RL.}
+In deep RL the optimizer is almost always Adam with a default learning rate, and the effect of this choice is
+studied less than in supervised learning. What is known is that the non-stationary, bootstrapped objective
+interacts with the optimizer. Value networks lose effective rank during training \cite{kumar2021implicit},
+lose the capacity to fit new targets \cite{lyle2022understanding}, and overfit to early data
+\cite{nikishin2022primacy}; the moment estimates of Adam become stale when the target changes, and resetting
+them helps \cite{asadi2023resetting}. In offline RL, Tarasov et al.\ \cite{tarasov2023revisiting} show that
+design choices usually treated as details, such as layer normalization, batch size and network depth, change
+the results substantially: removing layer normalization alone halves their average score. These findings motivate both our question and the metric: an
+optimizer that controls the spectrum of every update could plausibly behave differently over a long
+bootstrapped run, and the success rate at the end of a long run is the quantity to look at.
+
+\section{Methods}
+
+\paragraph{Algorithm and task.}
+We use IQL \cite{kostrikov2022offline}. From transitions $(s,a,r,s')$ of the dataset it trains a value function
+$V_\psi$, two critics $Q_{\theta_1}$, $Q_{\theta_2}$ and a policy $\pi_\phi$ by minimizing
+\begin{align}
+L_V &= \mathbb{E}\big[\,\lvert\tau-\mathbf{1}(u<0)\rvert\,u^2\,\big], \qquad u=Q_{\bar\theta}(s,a)-V_\psi(s), \label{eq:lv}\\
+L_Q &= \textstyle\sum_{i=1,2}\mathbb{E}\big[\big(r+\gamma V_\psi(s')-Q_{\theta_i}(s,a)\big)^2\big], \label{eq:lq}\\
+L_\pi &= -\,\mathbb{E}\big[\min\!\big(e^{\alpha(Q_\theta(s,a)-V_\psi(s))},100\big)\log\pi_\phi(a\mid s)\big], \label{eq:lpi}
+\end{align}
+with expectile $\tau$, discount $\gamma$ and temperature $\alpha$. Here $Q_\theta=\min(Q_{\theta_1},Q_{\theta_2})$, and $Q_{\bar\theta}$ is the same minimum for the target copies
+$\bar\theta_i\leftarrow0.995\,\bar\theta_i+0.005\,\theta_i$. The
+regression targets in \eqref{eq:lv} and \eqref{eq:lq} are themselves networks, so the objective moves during
+training. The policy does not appear in \eqref{eq:lv} or \eqref{eq:lq}, so the effect of the optimizer on value
+learning is not mixed with the actor. The task is \texttt{cube-single-play-singletask-v0} of OGBench \cite{park2025ogbench},
+a state-based robot-arm task in which a cube is moved to a target position. A second task, \texttt{antmaze-large-navigate-singletask-v0} (a quadruped that navigates a maze; temperature $10$, the value of the FQL codebase), is used for Adam and Muon only. The implementation is the IQL
+baseline of the FQL codebase \cite{park2025flow} in JAX, and we kept all of its algorithm hyperparameters
+(Table~\ref{tab:setup}); none of them is changed with the optimizer.
+
+\paragraph{Supervised reference.}
+A difference between our RL results and the Muon papers could come from RL or from our implementation. To
+separate the two we train a small CNN on CIFAR-10 \cite{krizhevsky2009learning} (three stages of two
+$3\times3$ convolutions with group normalization, widths 64/128/256, global pooling) with the same optimizer
+module. If the claims reproduce there, the implementation is not the cause.
+
+\paragraph{Optimizers.}
+SGD with momentum $0.9$; Adam with $(\beta_1,\beta_2)=(0.9,0.999)$; AdamW \cite{loshchilov2019decoupled} with
+weight decay $10^{-2}$ on weight matrices only; and Muon with $\beta=0.95$ and Jordan's
+coefficients with $q=5$. Following the reference implementation, Muon is applied to weight matrices (for a
+convolution, the kernel reshaped to a matrix) and biases and normalization parameters are updated by Adam
+with the same learning rate. Two details of that implementation differ from \eqref{eq:muon}: the polar factor
+is taken of the Nesterov momentum, and the update is scaled by the shape of $W\in\mathbb{R}^{d_\text{in}\times
+d_\text{out}}$,
+\begin{equation}
+W_{t+1}=W_t-\eta\,\sqrt{\max(1,\,d_\text{out}/d_\text{in})}\;\polar\big(\beta M_t+(1-\beta)G_t\big).
+\label{eq:muonimpl}
+\end{equation} For C3 we add Jordan's coefficients with $q<5$, Kim and Oh's coefficients with $q\le5$ and an exact SVD. The same optimizer is
+used for the value, critic and actor networks; target networks receive no update. Everything except the
+learning rate is fixed to these defaults.
+
+\section{Experimental design}
+
+\begin{table}[t]
+\centering\small
+\resizebox{\linewidth}{!}{\begin{tabular}{@{}lll@{}}
+\toprule
+ & IQL on cube-single & CIFAR-10 (supervised reference) \\
+\midrule
+network & MLP, 4 layers of width 512, layer norm in $V_\psi$, $Q_\theta$ & CNN, 6 conv layers \\
+batch size, budget & 256, $10^6$ gradient steps & 512, 30 epochs (2{,}910 steps) \\
+algorithm & $\tau=0.9$, $\gamma=0.99$, $\alpha=1$ in \eqref{eq:lv}--\eqref{eq:lpi} & random crop and flip \\
+metric & success rate, 50 episodes, every $10^5$ steps & test accuracy, every epoch \\
+learning-rate grid & \multicolumn{2}{l}{6 values per optimizer, half a decade apart, seed 0; IQL: 200k steps} \\
+selected (SGD/Adam/AdamW/Muon) & $10^{-3}$ / $10^{-4}$ / $3\!\times\!10^{-4}$ / $10^{-4}$ &
+ $10^{-1}$ / $10^{-2}$ / $3\!\times\!10^{-3}$ / $10^{-2}$ \\
+final runs & seeds 1--4 & seeds 1--4 \\
+\bottomrule
+\end{tabular}}
+\caption{Settings. Everything in the table except the learning rate is identical for all optimizers.}
+\label{tab:setup}
+\end{table}
+
+\paragraph{Same tuning budget.}
+The same learning rate produces very different update sizes for SGD, Adam and Muon, so we equalize the tuning
+budget and not the value. Every optimizer gets a grid of six learning rates, half a decade apart, shifted to
+its own scale. A value is accepted only if it lies in the interior of its grid; the first grids had four
+values, IQL preferred the smallest and CIFAR-10 the largest, and all grids were extended by two values on that
+side. The search uses seed 0 and the reported runs use seeds 1--4, so the reported numbers were not used for
+selection. For IQL the search runs for 200k steps and the score is the mean success rate of the last two
+evaluations (Table~\ref{tab:lr}). The corresponding search on CIFAR-10 selects $10^{-1}$, $10^{-2}$,
+$3\times10^{-3}$ and $10^{-2}$ for SGD, Adam, AdamW and Muon, with test accuracies of $86.5\%$, $86.6\%$,
+$86.5\%$ and $90.8\%$; the useful range is about $30\times$ higher than in IQL for Adam and $100\times$
+higher for Muon and SGD, so a learning rate cannot be carried over between the two settings.
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{@{}l*{8}{r}@{}}
+\toprule
+learning rate & $10^{-5}$ & $3\!\times\!10^{-5}$ & $10^{-4}$ & $3\!\times\!10^{-4}$ & $10^{-3}$ & $3\!\times\!10^{-3}$ & $10^{-2}$ & $3\!\times\!10^{-2}$ \\
+\midrule
+SGD   & --     & --     & $0.00$ & $0.02$ & $\mathbf{0.40}$ & $0.00$ & $0.00$ & $0.00$ \\
+Adam  & $0.36$ & $0.91$ & $\mathbf{0.94}$ & $0.74$ & $0.65$ & $0.19$ & -- & -- \\
+AdamW & $0.42$ & $0.90$ & $0.95$ & $\mathbf{0.97}$ & $0.53$ & $0.00$ & -- & -- \\
+Muon  & --     & $0.79$ & $\mathbf{0.98}$ & $0.96$ & $0.81$ & $0.62$ & $0.00$ & -- \\
+\bottomrule
+\end{tabular}
+\caption{Learning-rate search for IQL: success rate averaged over the evaluations at 150k and 200k steps,
+seed 0. Bold: selected. Every selected value has a worse value on both sides.}
+\label{tab:lr}
+\end{table}
+
+\paragraph{Same training budget.}
+The number of gradient steps, batch size, network, data and evaluation protocol are the same for every
+optimizer. Because the step cost differs, results are reported both per step and per unit of time.
+
+\paragraph{Measuring time.}
+The training runs share GPUs, so the times they log are not comparable. Step times are measured separately,
+with one run alone on the machine, for widths 128 to 2048. We record two quantities. \emph{GPU time} is the time per update when 300
+updates on a batch that is already on the device are chained in one compiled call, so that no Python runs
+between them. \emph{Full step} is the time per step of the real training loop, which samples a batch in Python
+and dispatches one update at a time. The two overlap and are not additive: the loop does not wait for the
+GPU before preparing the next batch, so the full step is close to the larger of the host work and the GPU time. The wall-clock axis of a run is its
+number of steps times the full-step time. Two machines are used: a desktop (Intel i9-14900, RTX 3060) and a
+server (Xeon Gold 6348, RTX 3090).
+
+\paragraph{Record of experiments.}
+Each experiment is a \emph{study} in the repository. Its hypotheses are written in the code and committed
+before the runs, the exact commands are in a \texttt{run.sh}, and the finding with a verdict per hypothesis is
+recorded afterwards. All numbers and figures in this report are produced by scripts from the raw logs.
+Results are reported as mean $\pm$ standard deviation over seeds; with three or four seeds we do not report
+confidence intervals and we do not rank differences that lie inside the seed spread.
+
+\section{Results}
+
+\subsection{Supervised reference: the claims reproduce on CIFAR-10}
+
+\begin{figure}[t]
+\centering
+\begin{subfigure}{0.325\linewidth}\includegraphics[width=\linewidth]{cifar.pdf}\caption{CIFAR-10, per epoch}\end{subfigure}\hfill
+\begin{subfigure}{0.325\linewidth}\includegraphics[width=\linewidth]{rl_steps.pdf}\caption{IQL, per step}\end{subfigure}\hfill
+\begin{subfigure}{0.325\linewidth}\includegraphics[width=\linewidth]{rl_time.pdf}\caption{IQL, per unit of time (server)}\end{subfigure}
+\caption{Four optimizers, four seeds, mean and standard deviation. (a)~Test accuracy of the supervised reference. (b)~Success
+rate of IQL on cube-single against gradient steps. (c)~The same runs against wall-clock time on the server.}
+\label{fig:main}
+\end{figure}
+
+After 30 epochs Muon reaches $90.8\pm0.2\%$ test accuracy against $87.4\pm0.7\%$ for SGD, $87.1\pm0.5\%$ for
+AdamW and $86.9\pm0.3\%$ for Adam (Figure~\ref{fig:main}a). The worst Muon seed ($90.5\%$) is above the best
+seed of every other optimizer ($88.1\%$). The advantage is largest early: after five epochs Muon is at $87\%$
+and the others are between $59\%$ and $66\%$. A Muon step takes $59.4$~ms against $58.4$~ms for Adam on the
+desktop, an overhead of $1.7\%$. C1 and C2 therefore both hold in the supervised setting with our code.
+
+\subsection{C1 in IQL: not faster; stable on one task only}
+\label{sec:c1}
+
+Figure~\ref{fig:main}b shows the success rate over one million steps. At the first evaluation, at 100k steps,
+Adam ($0.91$), Muon ($0.87$) and AdamW ($0.81$) are within the seed spread, and only SGD ($0.15$) is clearly
+slower. The large early advantage seen on CIFAR-10 is therefore not visible at this evaluation interval, and
+we cannot rank the early speed. The optimizers differ in the rest of the run. From 200k steps on, Muon stays between
+$0.90$ and $0.99$ until the end. Adam and AdamW decline after 500k steps. Averaged over the last two evaluations, the
+success rates are Muon $0.90\pm0.04$, AdamW $0.72\pm0.11$, SGD $0.65\pm0.21$ and Adam $0.61\pm0.16$. At one
+million steps the worst Muon seed ($0.82$) is above the best Adam seed ($0.70$). On this task Muon is not
+faster, but it is more stable over a long run. Table~\ref{tab:rl} gives the numbers. A smaller learning rate for Adam delays the decline but does not remove it (Appendix~\ref{sec:adamlr}).
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+ & 100k & 200k & 500k & 1M & mean of 900k and 1M \\
+\midrule
+SGD   & $0.15\pm0.14$ & $0.26\pm0.16$ & $0.57\pm0.07$ & $0.78\pm0.11$ & $0.65\pm0.21$ \\
+Adam  & $0.91\pm0.08$ & $0.94\pm0.04$ & $0.81\pm0.01$ & $0.64\pm0.05$ & $0.61\pm0.16$ \\
+AdamW & $0.81\pm0.13$ & $0.68\pm0.22$ & $0.88\pm0.02$ & $0.66\pm0.16$ & $0.72\pm0.11$ \\
+Muon  & $0.87\pm0.05$ & $\mathbf{0.98\pm0.01}$ & $\mathbf{0.92\pm0.09}$ & $\mathbf{0.90\pm0.06}$ & $\mathbf{0.90\pm0.04}$ \\
+\bottomrule
+\end{tabular}
+\caption{Success rate of IQL on cube-single at selected numbers of gradient steps, mean $\pm$ standard
+deviation over four seeds.}
+\label{tab:rl}
+\end{table}
+
+\paragraph{A second task.}
+To see whether this carries over, we ran Adam and Muon on antmaze-large-navigate, a locomotion and navigation
+task, for 800k steps with three seeds (Figure~\ref{fig:task2}). The learning rate was not searched again: both
+use $10^{-4}$, the value selected for both on cube-single. The result is the opposite. Both optimizers reach
+about $0.5$ by 200k steps. Muon then collapses, to $0.28$ at 500k and $0.01$ at 600k steps in all three seeds,
+and reaches $0.05\pm0.05$ over the last two evaluations. Adam peaks at $0.60$ at 500k steps and declines to
+$0.39\pm0.21$. In the logs, the critic loss of Muon on held-out transitions rises from $2$ to $29$ over the run
+(Adam: $3$ to $6$) and its mean $Q$ value rises from $-68$ to $-56$, the pattern that Adam shows on cube-single
+in a milder form (Appendix~\ref{sec:adamlr}). C1 therefore does not hold in general: Muon is not faster on
+either task, and its stability is specific to the task and learning rate. A smaller learning rate for Muon on
+this task is not ruled out; neither optimizer was tuned here.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.78\linewidth]{task2.pdf}
+\caption{Adam and Muon on antmaze-large, learning rate $10^{-4}$ for both, three seeds. Left: success rate.
+Right: critic loss on held-out transitions.}
+\label{fig:task2}
+\end{figure}
+
+\subsection{C2: what a step costs}
+
+\begin{figure}[t]
+\centering
+\begin{minipage}{0.56\linewidth}
+\includegraphics[width=\linewidth]{cost.pdf}
+\end{minipage}\hfill
+\begin{minipage}{0.42\linewidth}
+\small\centering
+\begin{tabular}{@{}rrrrr@{}}
+\toprule
+ & \multicolumn{2}{c}{desktop} & \multicolumn{2}{c}{server} \\
+width & GPU & full & GPU & full \\
+\midrule
+128  & $2.8$  & $1.2$  & $2.7$  & $1.3$ \\
+256  & $3.2$  & $1.9$  & $3.1$  & $1.2$ \\
+512  & $5.1$  & $4.8$  & $4.5$  & $1.4$ \\
+1024 & $10.0$ & $9.0$  & $9.4$  & $4.9$ \\
+2048 & $18.9$ & $17.1$ & $20.3$ & $17.9$ \\
+\bottomrule
+\end{tabular}
+\captionof{table}{Step time of Muon divided by that of Adam.}
+\label{tab:ratio}
+\end{minipage}
+\caption{Time of one IQL step against the hidden width for Adam and Muon ($q=5$). Dashed: GPU time.
+Solid: full step. Left: desktop. Right: server (slower CPU, faster GPU).}
+\label{fig:cost}
+\end{figure}
+
+Figure~\ref{fig:cost} and Table~\ref{tab:ratio} give the step time of IQL. In GPU time, Muon costs about
+$3\times$ an Adam step at width 256, $5\times$ at 512, $10\times$ at 1024 and $19$--$20\times$ at 2048, on both
+machines. From 512 upward the ratio doubles when the width doubles, as \eqref{eq:ratio} predicts; below 512
+fixed costs flatten it. The batch size was not varied, so the dependence on $B$ in \eqref{eq:ratio} is an
+argument and not a measurement.
+
+The full step shows something we did not expect. On the server, a full Adam step takes $2.4$--$2.6$~ms at every
+width up to 512, of which only $0.4$--$0.8$~ms is GPU time ($30\%$ at width 512). The step is limited
+by the host, that is by the Python loop and the handling of the batch. We call this lower bound of the full
+step the \emph{host floor}; the GPU time of Muon ($3.5$~ms at width 512) is partly hidden under it. On the
+desktop the host floor is about $1.1$~ms and the GPU is slower, so $91\%$ of an Adam step at width 512 is GPU
+time and the cost of Muon is paid in full.
+For Muon on the server the GPU time is $1.5$, $3.5$ and $18.7$~ms at widths 256, 512 and 1024, while the full
+step is $3.0$, $3.6$ and $18.8$~ms: the growth is hidden up to width 512 and appears in full at 1024.
+The result at width 512 is that a Muon step costs $4.8\times$ an Adam step on the desktop but only
+$1.4\times$ on the server. Sampling the batch and logging were measured separately and are negligible. The
+two machines differ in both CPU and GPU, so the host floor is attributed to the CPU without a clean comparison.
+
+\paragraph{Per unit of time.}
+With the server step times ($2.55$~ms for Adam, $3.58$~ms for Muon), one million steps take 42 minutes with
+Adam and 60 minutes with Muon (Figure~\ref{fig:main}c; AdamW is plotted with Adam's step time). After 42
+minutes, when Adam finishes, Muon is at $0.92$ and Adam at $0.64$. At width 512 on this machine the cost does
+not change the ranking. We did not run the long comparison on the desktop. With a ratio of $4.8$, Muon would
+have done about 210k steps when Adam finishes, a point at which Muon is already at its peak in
+Figure~\ref{fig:main}b, so we expect the same ranking there, but this is a projection.
+
+\subsection{Width: same gain per step, very different price}
+
+\begin{figure}[t]
+\centering
+\begin{minipage}{0.49\linewidth}\centering
+\includegraphics[width=\linewidth]{width.pdf}
+\captionof{figure}{Width 256, 512, 1024; three seeds, 300k steps, server. Left: success rate over the last two evaluations. Right: width 1024 against wall-clock time; the dotted line is where Adam finishes.}
+\label{fig:width}
+\end{minipage}\hfill
+\begin{minipage}{0.49\linewidth}\centering
+\includegraphics[width=\linewidth]{variants.pdf}
+\captionof{figure}{Width 256, three seeds, 100k steps. Left: Jordan's coefficients with $q=1,\dots,5$. Right:
+success rate against the relative stable rank $\rho$ of the critic update.}
+\label{fig:variants}
+\end{minipage}
+\end{figure}
+
+We vary the width of all networks with the learning rates of width 512 (Figure~\ref{fig:width}). Over the last
+two evaluations Muon reaches $0.96\pm0.06$, $0.96\pm0.03$ and $0.95\pm0.04$ at widths 256, 512 and 1024, and
+Adam $0.88\pm0.04$, $0.86\pm0.06$ and $0.84\pm0.02$. The per-step gap does not shrink with the width. The
+price does change. The 300k steps take 13, 13 and 19 minutes with Adam and 15, 18 and 94 minutes with Muon.
+At widths 256 and 512 the host floor hides the difference and Muon is ahead per unit of time. At width 1024
+the GPU time is above the host floor: when Adam finishes after 19 minutes at $0.86$, Muon has done about 60k steps
+(its success rate at 50k steps is $0.79$). At width 1024 Adam is the better choice per unit of time on this
+machine, and the width at which this flip happens depends on the CPU.
+
+\subsection{C3: how much orthogonalization is enough}
+\label{sec:c3}
+
+We compare eleven orthogonalizations with the same momentum and the same learning rate ($10^{-4}$): Jordan's
+coefficients and Kim and Oh's coefficients, each with $q=1,\dots,5$, and the exact SVD
+(Figure~\ref{fig:variants}). To see how orthogonal a matrix $A$ is, we use its \emph{relative stable rank}
+$\rho(A)=\|A\|_F^2/(d\,\|A\|_{\mathrm{op}}^2)$, where $d$ is the smaller dimension of $A$; $\rho=1$ for an orthogonal matrix
+and $\rho=1/d$ for a matrix of rank one. Table~\ref{tab:variants} gives $\rho$ of the critic update and the
+success rate over the last two evaluations.
+
+\begin{table}[h]
+\centering\small\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}lccccccccccc@{}}
+\toprule
+ & \multicolumn{5}{c}{Jordan's coefficients} & \multicolumn{5}{c}{Kim and Oh's coefficients} & SVD \\
+\cmidrule(lr){2-6}\cmidrule(lr){7-11}
+$q$ & 1 & 2 & 3 & 4 & 5 & 1 & 2 & 3 & 4 & 5 & -- \\
+\midrule
+$\rho$ & $0.013$ & $0.028$ & $0.066$ & $0.14$ & $0.26$ & $0.008$ & $0.013$ & $0.022$ & $0.037$ & $0.060$ & $1.00$ \\
+success & $0.27$ & $0.27$ & $0.56$ & $0.80$ & $0.85$ & $0.16$ & $0.22$ & $0.30$ & $0.35$ & $0.37$ & $0.89$ \\
+$\pm$ & $0.13$ & $0.13$ & $0.09$ & $0.07$ & $0.05$ & $0.09$ & $0.09$ & $0.18$ & $0.14$ & $0.08$ & $0.03$ \\
+\bottomrule
+\end{tabular}
+\caption{Relative stable rank $\rho$ of the critic update and success rate (mean and standard deviation over
+three seeds). Jordan's coefficients and Kim and Oh's with $q=4,5$ were run on the desktop, the rest on the
+server; Jordan's coefficients with $q=5$ were run on both and agree ($0.85\pm0.05$ and $0.88\pm0.04$).}
+\label{tab:variants}
+\end{table}
+
+Three things follow. First, an approximate orthogonalization is enough: the update with Jordan's coefficients
+and $q=5$ is far from orthogonal ($\rho=0.26$), yet it matches the exact SVD within the seed spread, at a step time that is about $50$ times smaller ($2.3$ against $119$~ms for a full step at width 256 on the desktop; each iteration costs about $0.3$~ms). This agrees with the spirit of C3.
+Second, few iterations are not enough here: with Jordan's coefficients $q\le3$ stays at or below $0.56$, and
+only $q=4$ is within the spread of $q=5$, so at most one iteration can be dropped. Kim and Oh's coefficients
+stay below $0.4$ even with $q=5$. Third, the success rate rises with $\rho$ for both sets
+(Figure~\ref{fig:variants}, right), and Kim and Oh's coefficients raise $\rho$ slowly, to $0.06$ after five
+iterations. $\rho$ is not the whole story, however: at a similar value, Kim and Oh's coefficients with $q=5$
+($\rho=0.060$, $0.37$) are below Jordan's with $q=3$ ($\rho=0.066$, $0.56$), with no overlap of the three
+seeds. Our reading is the following. The gradient of the
+critic is close to rank one ($\rho\approx0.006$, a stable rank of about $1.5$ at width 256), so after the
+Frobenius normalization almost all singular values are close to zero. An iteration multiplies a small singular
+value by about $c_1$, that is by $15/8$ with Kim and Oh's coefficients and by $3.44$ with Jordan's, so five
+iterations of the former lift it by about $23\times$ and five of the latter by about $470\times$. This does
+not contradict the theory, whose error factor depends on the smallest singular value at the start, but the
+regime in which few iterations suffice is not the regime of this critic. Two cautions apply. All variants
+share the learning rate tuned for Jordan's coefficients with $q=5$, and the update norm grows with $q$ (from
+$0.0029$ to $0.0043$). And the runs are 100k steps long; the curves for $q=3$ and $q=4$ are still rising, so
+part of the gap may be slower learning and not a lower final success rate.
+
+\section{Analysis}
+
+\paragraph{What transfers.}
+The speed advantage of Muon does not transfer to IQL. On cube-single it is replaced by stability, on
+antmaze-large by a collapse. In both cases the optimizer that fails is the one whose critic loss on held-out
+transitions grows (Adam on cube-single, Muon on antmaze-large), so this quantity, and not the optimizer by
+itself, tracks the decline. A plausible reason for the stability on cube-single is that the orthogonalized
+update keeps moving all singular directions, which works against the loss of effective rank in long
+bootstrapped training \cite{kumar2021implicit,lyle2022understanding}; on antmaze-large the same property may
+amplify directions that carry little signal. We did not measure the rank of the learned features, so both
+remain hypotheses.
+
+\paragraph{What does not transfer.}
+The cost claim is specific to architectures in which each weight is used many times per sample. In a small MLP
+the orthogonalization dominates the gradient from width 512 on, and \eqref{eq:ratio} says that this gets worse
+linearly in the width. Whether the user sees it depends on a quantity that the optimization literature does
+not discuss, the host floor. On a machine with a slow CPU, the full step at common widths sits on the host
+floor and Muon is nearly free; on a machine with a fast CPU the same code pays the full factor.
+
+\paragraph{Strengths and weaknesses of Muon in this setting.}
+Its strengths are the stability over long runs on cube-single, a wide range of usable learning rates in the search (above
+$0.74$ at 50k steps for learning rates from $3\times10^{-5}$ to $10^{-3}$, where Adam and AdamW reach at most
+$0.60$, one seed), and no additional hyperparameter that needed tuning. Its weaknesses are the collapse on antmaze-large at a learning rate that was not tuned for it, the cubic cost in
+the width, and the sensitivity to the Newton--Schulz coefficients, which the supervised literature treats as
+a detail.
+
+\section{Limitations}
+
+\begin{itemize}
+\item \textbf{Two tasks, one algorithm.} Three or four seeds per setting. On the second task only Adam and Muon
+were run, without a learning-rate search, so the collapse of Muon there may be a tuning effect. The cost
+measurements depend only on the network and the batch size and should transfer; the success rates did not.
+\item \textbf{Learning-rate search.} It uses one seed and 200k steps. At 200k steps Adam and Muon are at their
+highest success rate of the whole run, so the horizon is long enough to see the peak but not the late
+decline; only Adam was checked again over the full run (Appendix~\ref{sec:adamlr}). For Adam and Muon the selected values give the same success rate at 200k
+steps on the four new seeds as in the search ($0.94$ and $0.98$--$0.99$). For AdamW they do not ($0.97$ in the
+search, $0.68\pm0.22$ on the new seeds), so the selection for AdamW is the least reliable and we put no weight
+on its rank. Learning rates were not re-tuned per width or per Muon variant.
+\item \textbf{Early speed.} One evaluation per 100k steps is too coarse to compare it.
+\item \textbf{Time.} The wall-clock axis is computed from separately measured step times. The two machines
+differ in CPU and GPU, so the host floor has no clean comparison, and the batch size was not varied.
+\item \textbf{C3.} The variants were not run on the supervised reference; that few iterations suffice in supervised
+learning is taken from \cite{kim2026convergence}.
+\end{itemize}
+
+\section{Takeaways}
+
+\begin{enumerate}
+\item \textbf{Better per step: not in general.} Muon is not measurably faster than Adam. On cube-single it holds
+$0.90$ for one million steps where Adam declines to $0.61$; on antmaze-large, with the same learning rate, it
+collapses to $0.05$ where Adam ends at $0.39$.
+\item \textbf{Cheap: not in a small MLP.} The GPU time of a Muon step is $4.5$--$5.1\times$ that of Adam at width 512 and grows linearly
+with the width. It is hidden under the host floor on a slow CPU and paid in full otherwise.
+\item \textbf{A few iterations are enough: in part.} An approximate orthogonalization matches the exact one, but
+it took four to five iterations of Jordan's coefficients. Kim and Oh's coefficients are not enough even with
+five, because the critic gradient is close to rank one.
+\end{enumerate}
+In sum, Muon is not much better than Adam at its peak. On cube-single its strength is stability, over a
+long run and at every width from 256 to 1024 (the gap to Adam does not shrink, although the decline of Adam
+with the width is within the seed spread), and its weakness is wall-clock time, because the networks of
+offline RL are small MLPs. The reversed result on antmaze-large means that we can state this only as the
+tendency we expect, not as an established result. The first experiment to add is a learning-rate search for both optimizers on
+the second task, followed by a measurement of feature rank to test the proposed mechanism and a second
+algorithm (ReBRAC is implemented in the repository).
+
+{\small
+\begin{thebibliography}{99}\setlength{\itemsep}{0pt}
+\bibitem{asadi2023resetting} K.~Asadi, R.~Fakoor, and S.~Sabach. Resetting the optimizer in deep RL: An empirical study. In \emph{NeurIPS}, 2023.
+\bibitem{bernstein2024old} J.~Bernstein and L.~Newhouse. Old optimizer, new norm: An anthology. \emph{arXiv:2409.20325}, 2024.
+\bibitem{carlson2015preconditioned} D.~Carlson, E.~Collins, Y.-P. Hsieh, L.~Carin, and V.~Cevher. Preconditioned spectral descent for deep learning. In \emph{NeurIPS}, 2015.
+\bibitem{higham2008functions} N.~J. Higham. \emph{Functions of Matrices: Theory and Computation}. SIAM, 2008.
+\bibitem{jordan2024muon} K.~Jordan, Y.~Jin, V.~Boza, J.~You, F.~Cesista, L.~Newhouse, and J.~Bernstein. Muon: An optimizer for hidden layers in neural networks. 2024. \url{https://kellerjordan.github.io/posts/muon/}.
+\bibitem{kim2026convergence} G.~Y. Kim and M.-h. Oh. Convergence of Muon with Newton--Schulz. In \emph{ICLR}, 2026. arXiv:2601.19156.
+\bibitem{kingma2015adam} D.~P. Kingma and J.~Ba. Adam: A method for stochastic optimization. In \emph{ICLR}, 2015.
+\bibitem{kostrikov2022offline} I.~Kostrikov, A.~Nair, and S.~Levine. Offline reinforcement learning with implicit Q-learning. In \emph{ICLR}, 2022.
+\bibitem{krizhevsky2009learning} A.~Krizhevsky. Learning multiple layers of features from tiny images. Technical report, University of Toronto, 2009.
+\bibitem{kumar2021implicit} A.~Kumar, R.~Agarwal, D.~Ghosh, and S.~Levine. Implicit under-parameterization inhibits data-efficient deep reinforcement learning. In \emph{ICLR}, 2021.
+\bibitem{levine2020offline} S.~Levine, A.~Kumar, G.~Tucker, and J.~Fu. Offline reinforcement learning: Tutorial, review, and perspectives on open problems. \emph{arXiv:2005.01643}, 2020.
+\bibitem{liu2025muon} J.~Liu et al. Muon is scalable for LLM training. \emph{arXiv:2502.16982}, 2025.
+\bibitem{loshchilov2019decoupled} I.~Loshchilov and F.~Hutter. Decoupled weight decay regularization. In \emph{ICLR}, 2019.
+\bibitem{lyle2022understanding} C.~Lyle, M.~Rowland, and W.~Dabney. Understanding and preventing capacity loss in reinforcement learning. In \emph{ICLR}, 2022.
+\bibitem{nikishin2022primacy} E.~Nikishin, M.~Schwarzer, P.~D'Oro, P.-L. Bacon, and A.~Courville. The primacy bias in deep reinforcement learning. In \emph{ICML}, 2022.
+\bibitem{park2025ogbench} S.~Park, K.~Frans, B.~Eysenbach, and S.~Levine. OGBench: Benchmarking offline goal-conditioned RL. In \emph{ICLR}, 2025.
+\bibitem{park2025flow} S.~Park, Q.~Li, and S.~Levine. Flow Q-learning. In \emph{ICML}, 2025.
+\bibitem{tarasov2023revisiting} D.~Tarasov, V.~Kurenkov, A.~Nikulin, and S.~Kolesnikov. Revisiting the minimalist approach to offline reinforcement learning. In \emph{NeurIPS}, 2023.
+\end{thebibliography}}
+
+\clearpage
+\appendix
+\section{Adam with a smaller learning rate}
+\label{sec:adamlr}
+
+The learning rates were selected at 200k steps, and in that search Adam at $3\times10^{-5}$ ($0.91$) was close
+to the selected $10^{-4}$ ($0.94$). A smaller step could stay stable for longer, in which case the gap in
+Section~\ref{sec:c1} would be a tuning effect. We therefore ran Adam at $3\times10^{-5}$ for one million steps with seeds
+1--4 (Figure~\ref{fig:adamlr}, left). It learns more slowly, peaks at $0.98\pm0.02$ at 400k steps, and still
+declines, from 700k steps instead of 500k. Over the last two evaluations it reaches $0.72\pm0.11$, against
+$0.61\pm0.16$ with $10^{-4}$ and $0.90\pm0.04$ for Muon. The smaller learning rate delays the decline but does
+not remove it, and the best Adam seed ($0.87$) only equals the worst Muon seed.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\linewidth]{adam_lr.pdf}
+\caption{Adam with two learning rates and Muon, four seeds, one million steps. Left: success rate. Middle:
+critic loss on held-out transitions. Right: norm of the critic weights.}
+\label{fig:adamlr}
+\end{figure}
+
+The logs of these runs suggest what happens; we looked at them after seeing the success rates, so this is an
+observation and not a tested hypothesis. With Adam at $10^{-4}$ the norm of the critic weights grows from
+$90$ to $179$ over the run, while with Muon it grows from $87$ to $104$ (Figure~\ref{fig:adamlr}, right). Weight growth is
+not the cause of the decline, however: Adam at $3\times10^{-5}$ has the same small norm as Muon and declines
+anyway. What separates Muon from both Adam runs is the critic loss on held-out transitions
+(Figure~\ref{fig:adamlr}, middle). It rises to $13.0$ and $10.7$ for the two Adam runs and to $3.9$ for Muon,
+and the mean of $Q_\theta$ over the batch drifts from about $-29$ to about $-40$ for both Adam runs while it stays near $-29$ for
+Muon.
+The critic trained with Adam keeps fitting the training targets in a way that does not carry over to unseen
+transitions, at either learning rate.
+
+\end{document}

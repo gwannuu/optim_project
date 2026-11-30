@@ -14,3 +14,9 @@ data/
 studies/*/results/
 studies/index.html
 /figures/
+# build outputs of the report and the talk
+report/*
+!report/report.tex
+talk/*
+!talk/build.py
+!talk/script.md
