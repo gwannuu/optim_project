@@ -45,6 +45,8 @@ def summarize(df):
         table = df.pivot_table(index=['width', 'optimizer'], columns='quantity', values='ms', aggfunc='median')
         return 'median ms per step', table.round(3)
     setting = [c for c in ['optimizer', 'ns_steps', 'lr'] if c in df]
+    if 'width' in df and df['width'].nunique() > 1:
+        setting = ['width'] + setting
     for metric in ['success', 'accuracy']:
         if metric in df and df[metric].notna().any():
             df = df.assign(ns_steps=df['ns_steps'].fillna(0).astype(int))
@@ -60,6 +62,12 @@ def summarize(df):
     return 'first rows', df.head(30)
 
 
+def findings():
+    """Status and finding of every study, from the table in studies/README.md."""
+    rows = [line.strip().strip('|').split('|') for line in open('studies/README.md') if line.startswith('| `')]
+    return {name.strip().strip('`'): (status.strip(), finding.strip()) for name, _, status, finding in rows}
+
+
 def study_report(study):
     root = os.path.join('studies', study)
     results = os.path.join(root, 'results')
@@ -71,6 +79,9 @@ def study_report(study):
         path = os.path.join(root, script)
         if os.path.exists(path):
             parts.append(f'<h2>Question ({script})</h2><pre>{html.escape(docstring(path))}</pre>')
+    status, finding = findings().get(study, ('', ''))
+    if finding:
+        parts.append(f'<h2>Finding ({html.escape(status)})</h2><p>{html.escape(finding)}</p>')
     run_sh = os.path.join(root, 'run.sh')
     if os.path.exists(run_sh):
         parts.append(f'<h2>Commands (run.sh)</h2><pre>{html.escape(open(run_sh).read())}</pre>')

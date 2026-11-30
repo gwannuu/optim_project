@@ -82,22 +82,25 @@ UNIST "Optimization for AI" (AI51101, 2026 가을) 팀 프로젝트입니다.
 |---|---|---|
 | weight 행렬, gradient, momentum | $W_t$, $G_t$, $M_t$ (첨자 $t$를 빼지 않음) | $M$ |
 | momentum 계수, learning rate | $\beta$, $\eta$ | |
-| polar factor | $\operatorname{Polar}(M_t) = PR^\top$, SVD는 $M_t = P\Sigma R^\top$ | $U$, $V$ (IQL의 $V$와 겹침) |
+| polar factor | $\operatorname{Polar}(M_t) = UV^\top$, SVD는 $M_t = U\Sigma V^\top$ (paper review 발표의 표기) | $P$, $R$ |
 | 특이값 | $\sigma$ | $s$ (state와 겹침) |
 | Newton–Schulz 반복 | $X_k$, 계수 $(c_1, c_3, c_5)$ (첨자는 차수), 횟수 $q$. 영어로는 iteration | Newton–Schulz "step", 계수 $(a, b, c)$ (action $a$와 겹침) |
 | 학습의 한 번 갱신 | step (gradient step) | iteration |
 | 계수 (3.4445, −4.7750, 2.0315) | Jordan's coefficients | tuned quintic, tuned polynomial, Jordan's version |
 | 계수 (15/8, −5/4, 3/8) | Kim and Oh's coefficients | taylor, the analyzed polynomial |
-| 직교 정도 | relative stable rank $\rho(A) = \lVert A\rVert_F^2 / (d\,\lVert A\rVert_2^2)$, $d$는 $A$의 작은 쪽 차원 | stable rank / rank, srank |
+| 직교 정도 | relative stable rank $\rho(A) = \lVert A\rVert_F^2 / (d\,\lVert A\rVert_{\mathrm{op}}^2)$, $d$는 $A$의 작은 쪽 차원 | stable rank / rank, srank |
+| 행렬 노름 | $\lVert\cdot\rVert_F$, $\lVert\cdot\rVert_{\mathrm{op}}$ | $\lVert\cdot\rVert_2$ |
 | 폭, 배치 크기 | $m$ (hidden width), $B$ | $n$, base width |
 | 행렬의 모양 | $W \in \mathbb{R}^{d_\text{in} \times d_\text{out}}$ | $n_\text{in}$, fan-in |
-| IQL | transition $(s, a, r, s')$, $V$, $Q$ (두 critic의 최솟값), target $\bar Q$, $\pi$, loss $L_V$, $L_Q$, $L_\pi$, expectile $\tau$, discount $\gamma$, temperature $\alpha$ | $r$을 다른 뜻으로 쓰는 것 |
+| IQL | transition $(s, a, r, s')$, $V_\psi$, $Q_\theta$ (두 critic의 최솟값), target $Q_{\bar\theta}$, $\pi_\phi$ (항상 parameter 첨자를 붙여 SVD의 $V$와 구분), loss $L_V$, $L_Q$, $L_\pi$, expectile $\tau$, discount $\gamma$, temperature $\alpha$ | $r$을 다른 뜻으로 쓰는 것 |
+| CIFAR-10 실험 | supervised reference | control, supervised control, sanity check |
 | GPU 계산만 잰 step 시간 | GPU time | GPU only, GPU part, GPU work, GPU cost |
 | 학습 루프의 step 시간 | full step | |
 | GPU와 무관한 step 시간의 하한 | host floor | host overhead, Python overhead, the floor |
 | 기계 | desktop, server | fast CPU, slow CPU (설명으로만 덧붙임) |
 | 비용 비율 | $\propto q\,m/B$ | $q$를 뺀 $m/B$ |
 
+- **리포트와 발표는 함께 고칩니다**: 주장, 숫자, 식, 용어를 한쪽에서 바꾸면 같은 변경을 리포트(`report/report.tex`), 슬라이드와 대본(`talk/build.py`), Q&A(`talk/qa.md`)에 모두 반영한 뒤에 끝냅니다. 한쪽만 고친 상태로 두지 않습니다.
 - 여러 $q$를 나열할 때는 작은 값부터 씁니다 ($q = 1, 2, 3$).
 - 성공률의 요약은 "마지막 두 평가의 평균"으로 통일하고, 다른 구간을 쓰면 구간을 적습니다.
 - 코드의 이름(`muon_taylor`, `update_srank` 등)은 그대로 두되, 사람이 읽는 글과 그림에는 위 표기로 옮겨 씁니다.
