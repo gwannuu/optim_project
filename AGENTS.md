@@ -70,6 +70,38 @@ UNIST "Optimization for AI" (AI51101, 2026 가을) 팀 프로젝트입니다.
 - **목차**: `studies/README.md`의 표가 유일한 목차입니다. finding은 한두 문장으로, 가설별 판정(지지, 기각, 판단 불가)이 드러나게 씁니다.
 - study에 기록되지 않은 숫자를 근거로 주장하지 않습니다. 부득이 언급할 때는 기록되지 않은 값임을 밝힙니다.
 
+## 표기와 용어
+
+리포트, 발표 자료, 대본, 그림, README, `studies/README.md`는 아래 표기만 씁니다. 같은 대상을 다른 말로 바꿔 부르지 않고, 한 글자는 한 가지 뜻으로만 씁니다. 표기를 추가하거나 바꾸면 이 절을 먼저 고칩니다.
+
+- **수식으로 쓸 수 있는 것은 수식으로**: 알고리즘의 update, loss, 지표의 정의처럼 식으로 정확히 쓸 수 있는 것을 말로 풀어 쓰지 않습니다 ("expectile regression onto the target critic"만 쓰지 않고 $L_V$를 적습니다). 말은 식을 읽는 방법을 덧붙이는 데만 씁니다. 리포트는 식을 본문에 두고, 발표는 슬라이드에 식을 두며, 대본은 그 식을 가리켜 읽습니다.
+- **식은 구현과 같아야 합니다**: 코드가 하는 일(Nesterov momentum, 행렬 모양에 따른 scale, clip, target network 갱신)이 식에 빠져 있으면 식을 고칩니다. 교과서의 식을 쓰고 구현이 다르면 다른 점을 식으로 적습니다.
+- **기호는 최소로**: 한 번만 나오는 값은 기호를 새로 만들지 않고 숫자를 식에 직접 넣습니다 (target 갱신율은 $\bar\theta \leftarrow 0.995\,\bar\theta + 0.005\,\theta$).
+
+| 대상 | 표기 | 쓰지 않는 표기 |
+|---|---|---|
+| weight 행렬, gradient, momentum | $W_t$, $G_t$, $M_t$ (첨자 $t$를 빼지 않음) | $M$ |
+| momentum 계수, learning rate | $\beta$, $\eta$ | |
+| polar factor | $\operatorname{Polar}(M_t) = PR^\top$, SVD는 $M_t = P\Sigma R^\top$ | $U$, $V$ (IQL의 $V$와 겹침) |
+| 특이값 | $\sigma$ | $s$ (state와 겹침) |
+| Newton–Schulz 반복 | $X_k$, 계수 $(c_1, c_3, c_5)$ (첨자는 차수), 횟수 $q$. 영어로는 iteration | Newton–Schulz "step", 계수 $(a, b, c)$ (action $a$와 겹침) |
+| 학습의 한 번 갱신 | step (gradient step) | iteration |
+| 계수 (3.4445, −4.7750, 2.0315) | Jordan's coefficients | tuned quintic, tuned polynomial, Jordan's version |
+| 계수 (15/8, −5/4, 3/8) | Kim and Oh's coefficients | taylor, the analyzed polynomial |
+| 직교 정도 | relative stable rank $\rho(A) = \lVert A\rVert_F^2 / (d\,\lVert A\rVert_2^2)$, $d$는 $A$의 작은 쪽 차원 | stable rank / rank, srank |
+| 폭, 배치 크기 | $m$ (hidden width), $B$ | $n$, base width |
+| 행렬의 모양 | $W \in \mathbb{R}^{d_\text{in} \times d_\text{out}}$ | $n_\text{in}$, fan-in |
+| IQL | transition $(s, a, r, s')$, $V$, $Q$ (두 critic의 최솟값), target $\bar Q$, $\pi$, loss $L_V$, $L_Q$, $L_\pi$, expectile $\tau$, discount $\gamma$, temperature $\alpha$ | $r$을 다른 뜻으로 쓰는 것 |
+| GPU 계산만 잰 step 시간 | GPU time | GPU only, GPU part, GPU work, GPU cost |
+| 학습 루프의 step 시간 | full step | |
+| GPU와 무관한 step 시간의 하한 | host floor | host overhead, Python overhead, the floor |
+| 기계 | desktop, server | fast CPU, slow CPU (설명으로만 덧붙임) |
+| 비용 비율 | $\propto q\,m/B$ | $q$를 뺀 $m/B$ |
+
+- 여러 $q$를 나열할 때는 작은 값부터 씁니다 ($q = 1, 2, 3$).
+- 성공률의 요약은 "마지막 두 평가의 평균"으로 통일하고, 다른 구간을 쓰면 구간을 적습니다.
+- 코드의 이름(`muon_taylor`, `update_srank` 등)은 그대로 두되, 사람이 읽는 글과 그림에는 위 표기로 옮겨 씁니다.
+
 ## 저장소 구조
 
 구조가 바뀌면 이 절과 README를 함께 갱신합니다.
