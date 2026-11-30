@@ -248,15 +248,36 @@ for ax in axes:
 axes[0].legend(loc='upper right')
 save(fig, 'task2')
 
-# The success-rate panel of the second task alone, in the format of the cube-single figure
+# The second task with the learning rate of cube-single (study 11) and with a smaller one (study 12)
+ev12 = pd.concat([ev, pd.read_csv('studies/12_second_task_lr/results/server1/eval.csv')])
 fig, ax = plt.subplots(figsize=(5.6, 3.7))
 for opt in ('muon', 'adam'):
-    curve = ev[ev.optimizer == opt].groupby('step')['success'].agg(['mean', 'std'])
-    band(ax, curve.index / 1e6, curve, color=COLOR[opt], label=NAME[opt], marker='o', markersize=4)
+    for lr, style, text in ((3e-5, '-', r'$3\times10^{-5}$'), (1e-4, '--', r'$10^{-4}$')):
+        runs = ev12[(ev12.optimizer == opt) & (ev12.lr == lr)]
+        curve = runs.groupby('step')['success'].agg(['mean', 'std'])
+        ax.plot(
+            curve.index / 1e6,
+            curve['mean'],
+            style,
+            color=COLOR[opt],
+            label=f'{NAME[opt]}, {text}',
+            marker='o',
+            markersize=4,
+            lw=2.2 if style == '-' else 1.6,
+        )
+        if style == '-':
+            ax.fill_between(
+                curve.index / 1e6,
+                curve['mean'] - curve['std'],
+                curve['mean'] + curve['std'],
+                color=COLOR[opt],
+                alpha=0.16,
+                lw=0,
+            )
 ax.set_ylim(0, 1.03)
 ax.set_xlabel('gradient steps (millions)')
 ax.set_ylabel('success rate')
-ax.legend(loc='upper right', fontsize=11)
+ax.legend(loc='upper left', fontsize=9.5, ncol=2)
 save(fig, 'task2_success')
 
 # What q Newton-Schulz iterations do to one singular value, for the two sets of coefficients (no data)

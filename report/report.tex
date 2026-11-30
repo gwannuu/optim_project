@@ -29,14 +29,12 @@ supervised learning. We test the three claims in offline reinforcement learning,
 on two OGBench tasks, and use a CIFAR-10 CNN trained with the same optimizer code as a supervised reference.
 In the supervised reference the first two claims reproduce. In IQL, Muon is not faster than Adam at the resolution of our
 evaluations. On the task where learning rates were tuned (cube-single) it keeps a success rate of $0.90$ over one
-million steps while Adam declines to $0.61$; on a second task (antmaze-large) with the same learning rate the
-order is reversed, and Muon collapses to $0.05$ while Adam ends at $0.39$. The cost claim does not transfer: on the GPU a Muon step costs
+million steps while Adam declines to $0.61$; on a second task (antmaze-large) that learning rate makes Muon collapse to $0.05$, but with a three times
+smaller one it reaches $0.61$ where Adam ends at $0.39$. The cost claim does not transfer: on the GPU a Muon step costs
 $5\times$ an Adam step at width 512 and $19\times$ at width 2048, and whether this is paid in wall-clock
 time depends on how fast the host CPU is. An approximate orthogonalization is as good as the exact one, but
-one to three iterations are not enough in this problem, and the coefficients with a convergence proof are not enough even with five: the success rate rises with how orthogonal the update is. In short, Muon is not much better than Adam at its peak; on cube-single its strength is stability, over a long
-run and across widths, and its weakness is wall-clock time, but the reversed result on antmaze-large means
-that this is a tendency and not an established result. The study has two tasks and one algorithm, the second task without a
-learning-rate search, and several conclusions depend on a search with one seed; we list these limits
+one to three iterations are not enough in this problem, and the coefficients with a convergence proof are not enough even with five: the success rate rises with how orthogonal the update is. In short, Muon is not faster than Adam; its strength is stability over a long run, on both tasks once the
+learning rate fits, and its weaknesses are wall-clock time and sensitivity to the learning rate. The study has two tasks and one algorithm, the second task with learning rates compared on the reported seeds, and several conclusions depend on a search with one seed; we list these limits
 explicitly.
 \end{abstract}
 
@@ -279,20 +277,23 @@ deviation over four seeds.}
 
 \paragraph{A second task.}
 To see whether this carries over, we ran Adam and Muon on antmaze-large-navigate, a locomotion and navigation
-task, for 800k steps with three seeds (Figure~\ref{fig:task2}). The learning rate was not searched again: both
-use $10^{-4}$, the value selected for both on cube-single. The result is the opposite. Both optimizers reach
-about $0.5$ by 200k steps. Muon then collapses, to $0.28$ at 500k and $0.01$ at 600k steps in all three seeds,
-and reaches $0.05\pm0.05$ over the last two evaluations. Adam peaks at $0.60$ at 500k steps and declines to
-$0.39\pm0.21$. In the logs, the critic loss of Muon on held-out transitions rises from $2$ to $29$ over the run
-(Adam: $3$ to $6$) and its mean $Q$ value rises from $-68$ to $-56$, the pattern that Adam shows on cube-single
-in a milder form (Appendix~\ref{sec:adamlr}). C1 therefore does not hold in general: Muon is not faster on
-either task, and its stability is specific to the task and learning rate. A smaller learning rate for Muon on
-this task is not ruled out; neither optimizer was tuned here.
+task, for 800k steps with three seeds (Figure~\ref{fig:task2}). With $10^{-4}$, the value selected for both on
+cube-single, the result is the opposite: both reach about $0.5$ by 200k steps, then Muon collapses to $0.01$
+at 600k steps in all three seeds ($0.05\pm0.05$ over the last two evaluations), while Adam peaks at $0.60$ and
+declines to $0.39\pm0.21$. In the logs, the critic loss of Muon on held-out transitions rises from $2$ to
+$29$ (Adam: $3$ to $6$), the pattern that Adam shows on cube-single in a milder form
+(Appendix~\ref{sec:adamlr}). We then ran both optimizers with $3\times10^{-5}$ and $10^{-5}$. With
+$3\times10^{-5}$ Muon does not collapse: it rises until the end and reaches $0.61\pm0.06$. Adam reaches
+$0.39\pm0.07$ at $3\times10^{-5}$ and $0.32\pm0.04$ at $10^{-5}$, so at the best of the three values Muon is
+above Adam ($0.61$ against $0.39$). Muon is the more sensitive of the two: only one of its three values works
+($0.09\pm0.07$ at $10^{-5}$, where it is too slow), while Adam stays between $0.32$ and $0.39$. C1 therefore
+holds on both tasks as stability and not as speed, but only when the learning rate of Muon is chosen for the
+task. On this task the three values were compared on the reported seeds.
 
 \begin{figure}[h]
 \centering
 \includegraphics[width=0.78\linewidth]{task2.pdf}
-\caption{Adam and Muon on antmaze-large, learning rate $10^{-4}$ for both, three seeds. Left: success rate.
+\caption{Adam and Muon on antmaze-large with learning rate $10^{-4}$, three seeds (the smaller learning rates are in the text). Left: success rate.
 Right: critic loss on held-out transitions.}
 \label{fig:task2}
 \end{figure}
@@ -429,14 +430,14 @@ part of the gap may be slower learning and not a lower final success rate.
 \section{Analysis}
 
 \paragraph{What transfers.}
-The speed advantage of Muon does not transfer to IQL. On cube-single it is replaced by stability, on
-antmaze-large by a collapse. In both cases the optimizer that fails is the one whose critic loss on held-out
-transitions grows (Adam on cube-single, Muon on antmaze-large), so this quantity, and not the optimizer by
-itself, tracks the decline. A plausible reason for the stability on cube-single is that the orthogonalized
-update keeps moving all singular directions, which works against the loss of effective rank in long
-bootstrapped training \cite{kumar2021implicit,lyle2022understanding}; on antmaze-large the same property may
-amplify directions that carry little signal. We did not measure the rank of the learned features, so both
-remain hypotheses.
+The speed advantage of Muon does not transfer to IQL. What transfers is stability over a long run, on both
+tasks, provided the learning rate fits the task. In every case the run that fails is the one whose critic
+loss on held-out transitions grows (Adam on cube-single, Muon with $10^{-4}$ on antmaze-large), so this
+quantity, and not the optimizer by itself, tracks the decline. A plausible reason for the stability is that
+the orthogonalized update keeps moving all singular directions, which works against the loss of effective
+rank in long bootstrapped training \cite{kumar2021implicit,lyle2022understanding}; with too large a step the
+same property may amplify directions that carry little signal. We did not measure the rank of the learned
+features, so both remain hypotheses.
 
 \paragraph{What does not transfer.}
 The cost claim is specific to architectures in which each weight is used many times per sample. In a small MLP
@@ -446,17 +447,16 @@ not discuss, the host floor. On a machine with a slow CPU, the full step at comm
 floor and Muon is nearly free; on a machine with a fast CPU the same code pays the full factor.
 
 \paragraph{Strengths and weaknesses of Muon in this setting.}
-Its strengths are the stability over long runs on cube-single, a wide range of usable learning rates in the search (above
+Its strengths are the stability over long runs, a wide range of usable learning rates in the search (above
 $0.74$ at 50k steps for learning rates from $3\times10^{-5}$ to $10^{-3}$, where Adam and AdamW reach at most
-$0.60$, one seed), and no additional hyperparameter that needed tuning. Its weaknesses are the collapse on antmaze-large at a learning rate that was not tuned for it, the cubic cost in
+$0.60$, one seed), and no additional hyperparameter that needed tuning. Its weaknesses are the sensitivity to the learning rate (the value that is best on cube-single collapses on antmaze-large), the cubic cost in
 the width, and the sensitivity to the Newton--Schulz coefficients, which the supervised literature treats as
 a detail.
 
 \section{Limitations}
 
 \begin{itemize}
-\item \textbf{Two tasks, one algorithm.} Three or four seeds per setting. On the second task only Adam and Muon
-were run, without a learning-rate search, so the collapse of Muon there may be a tuning effect. The cost
+\item \textbf{Two tasks, one algorithm.} Three or four seeds per setting. On the second task only Adam and Muon were run, with three learning rates that were compared on the reported seeds. The cost
 measurements depend only on the network and the batch size and should transfer; the success rates did not.
 \item \textbf{Learning-rate search.} It uses one seed and 200k steps. At 200k steps Adam and Muon are at their
 highest success rate of the whole run, so the horizon is long enough to see the peak but not the late
@@ -474,21 +474,19 @@ learning is taken from \cite{kim2026convergence}.
 \section{Takeaways}
 
 \begin{enumerate}
-\item \textbf{Better per step: not in general.} Muon is not measurably faster than Adam. On cube-single it holds
-$0.90$ for one million steps where Adam declines to $0.61$; on antmaze-large, with the same learning rate, it
-collapses to $0.05$ where Adam ends at $0.39$.
+\item \textbf{Better per step: as stability, if the learning rate fits.} Muon is not measurably faster than Adam. On cube-single it holds
+$0.90$ for one million steps where Adam declines to $0.61$; on antmaze-large that learning rate makes it collapse ($0.05$), and a three times smaller one gives $0.61$ where Adam ends at $0.39$.
 \item \textbf{Cheap: not in a small MLP.} The GPU time of a Muon step is $4.5$--$5.1\times$ that of Adam at width 512 and grows linearly
 with the width. It is hidden under the host floor on a slow CPU and paid in full otherwise.
 \item \textbf{A few iterations are enough: in part.} An approximate orthogonalization matches the exact one, but
 it took four to five iterations of Jordan's coefficients. Kim and Oh's coefficients are not enough even with
 five, because the critic gradient is close to rank one.
 \end{enumerate}
-In sum, Muon is not much better than Adam at its peak. On cube-single its strength is stability, over a
-long run and at every width from 256 to 1024 (the gap to Adam does not shrink, although the decline of Adam
-with the width is within the seed spread), and its weakness is wall-clock time, because the networks of
-offline RL are small MLPs. The reversed result on antmaze-large means that we can state this only as the
-tendency we expect, not as an established result. The first experiment to add is a learning-rate search for both optimizers on
-the second task, followed by a measurement of feature rank to test the proposed mechanism and a second
+In sum, Muon is not faster than Adam. Its strength is stability: on both tasks it ends higher than Adam
+when its learning rate fits, and on cube-single at every width from 256 to 1024. Its weaknesses are
+wall-clock time, because the networks of offline RL are small MLPs, and sensitivity to the learning rate: the
+value that is best on one task makes it collapse on the other. With two tasks and three or four seeds we
+state this as the tendency we expect, not as an established result. The next steps are a learning-rate search on separate seeds for the second task, a measurement of feature rank to test the proposed mechanism and a second
 algorithm (ReBRAC is implemented in the repository).
 
 {\small

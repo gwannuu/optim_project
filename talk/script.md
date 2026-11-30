@@ -1,6 +1,6 @@
 # Talk script: Do the claims for Muon hold in offline RL?
 
-Planned 13:35 for a 15:00 slot, 2127 words at 155 words per minute, 14 slides. One paragraph per slide, written as full spoken sentences. The time at each heading is the time at which the slide starts.
+Planned 13:50 for a 15:00 slot, 2153 words at 155 words per minute, 14 slides. One paragraph per slide, written as full spoken sentences. The time at each heading is the time at which the slide starts.
 
 **[Open `slides.html`, press `P` for present mode. `→` next slide, `←` previous, `Esc` leaves.]**
 
@@ -40,50 +40,50 @@ The supervised reference reproduces the first two claims. The plot shows test ac
 
 **[`→` → slide 7 "IQL per step"]**
 
-## 7. IQL per step  <sub>5:45 → +70s</sub>
+## 7. IQL per step  <sub>5:45 → +75s</sub>
 
-This is the success rate of IQL against gradient steps. The left panel is cube-single, with four seeds. At the first evaluation, at one hundred thousand steps, Adam, Muon and AdamW are all between 0.8 and 0.91, so the large early advantage seen on CIFAR-10 is not visible. The difference appears later. The orange curve stays near 0.9 until one million steps, and the two blue curves, Adam and AdamW, decline after half a million steps and end between 0.6 and 0.7. On this task Muon is not faster, but it is more stable. The right panel is a second task, antmaze-large, with Adam and Muon at the same learning rate, which was not tuned again for this task. Here the picture is reversed. Both reach about 0.5, and then Muon collapses to almost zero in all three seeds, while Adam declines to 0.4. So the stability of Muon is not a property of the optimizer alone. It depends on the task and on the learning rate. These curves are per step, and the next slide measures what a step costs.
+This is the success rate of IQL against gradient steps. The left panel is cube-single, with four seeds. At the first evaluation, at one hundred thousand steps, Adam, Muon and AdamW are all between 0.8 and 0.91, so the large early advantage seen on CIFAR-10 is not visible. The difference appears later. The orange curve stays near 0.9 until one million steps, and the two blue curves, Adam and AdamW, decline after half a million steps and end between 0.6 and 0.7. On this task Muon is not faster, but it is more stable. The right panel is a second task, antmaze-large, with Adam and Muon only. The dashed lines use the learning rate of cube-single. With it, Muon collapses to almost zero after half a million steps. The solid lines use a learning rate three times smaller. With it, Muon does not collapse and ends at 0.61, above Adam at 0.39 with either learning rate. So Muon ends higher on both tasks, but only when its learning rate fits the task, and it is more sensitive to that choice than Adam. These curves are per step, and the next slide measures what a step costs.
 
 **[`→` → slide 8 "Cost of a step"]**
 
-## 8. Cost of a step  <sub>6:55 → +90s</sub>
+## 8. Cost of a step  <sub>7:00 → +90s</sub>
 
 This slide measures one training step of IQL, for Adam in blue and Muon in orange, against the hidden width. The dashed lines are the GPU time, measured by chaining the updates on the GPU with no Python in between, and the solid lines are the full step as the training loop pays for it. The left panel is the desktop and the right panel is the server. The dashed lines confirm the prediction. On both machines Muon costs about five times as much as Adam at width 512 and nineteen times at 2048. The solid lines were not expected. On the server they are flat up to width 512. The step is limited by the host, that is by the Python loop, at about two and a half milliseconds. We call this the host floor, and the GPU time is hidden under it. So in the left table, at width 512, a Muon step costs 4.8 times an Adam step on the desktop, but only 1.4 times on the server. The right table follows Muon alone on the server. Its GPU time grows from 1.5 to 3.5 to 18.7 milliseconds, but the full step stays near three milliseconds up to width 512 and jumps only at 1024. The full step is about the larger of the host floor and the GPU time. The cost of Muon is real, and whether it is paid depends on the machine.
 
 **[`→` → slide 9 "IQL per unit of time"]**
 
-## 9. IQL per unit of time  <sub>8:25 → +35s</sub>
+## 9. IQL per unit of time  <sub>8:30 → +35s</sub>
 
 With those step times, the same runs can be plotted against wall-clock time on the server. One million steps take 42 minutes with Adam and 60 minutes with Muon. In the first few minutes Adam is slightly ahead, because it has done more steps. After that the ranking is the same as before. At 42 minutes, when Adam finishes, Muon is at 0.92 and Adam is at 0.64. So on this machine, at width 512, the cost does not change the conclusion. The next slide shows a case where it does.
 
 **[`→` → slide 10 "Width"]**
 
-## 10. Width  <sub>9:00 → +60s</sub>
+## 10. Width  <sub>9:05 → +60s</sub>
 
 Here the width is varied from 256 to 1024, for Adam and Muon, with three seeds and 300 thousand steps. The left panel is the success rate at the end of training. Muon stays near 0.95 and Adam near 0.85 at every width, so the per-step gap does not shrink as the network grows. The right panel takes the widest network and plots it against wall-clock time on the server, using the step times of the earlier slide. Adam, in blue, finishes its 300 thousand steps after 19 minutes, at the dotted line. Muon needs 94 minutes, and after 19 minutes it has done about 60 thousand steps and is still near 0.8, below Adam. At widths 256 and 512 the host floor hides the difference and Muon stays ahead. So at width 1024 Adam is the better choice per unit of time, and the width at which this flip happens depends on the CPU.
 
 **[`→` → slide 11 "How much orthogonalization"]**
 
-## 11. How much orthogonalization  <sub>10:00 → +60s</sub>
+## 11. How much orthogonalization  <sub>10:05 → +60s</sub>
 
 The third claim is about the approximation. Every Muon result so far used Jordan's coefficients with five iterations. Here we change the number of iterations, from one to five, in light to dark orange, and compare with the exact SVD in black. The left panel is per gradient step. Five iterations reach 0.85 and the exact SVD 0.89, the same within the seed spread, so an approximate orthogonalization is enough, which agrees with the paper. But three iterations reach 0.56, and one or two stay below 0.3. The right panel is the same runs against wall-clock time, on a logarithmic axis. A step with the exact SVD takes 119 milliseconds instead of 2.3, so the SVD needs 198 minutes for what five iterations do in 3.8. Dropping an iteration saves only 0.3 milliseconds per step. One caution is that all variants share the learning rate that was tuned for Jordan's coefficients with five iterations.
 
 **[`→` → slide 12 "Why the coefficients differ"]**
 
-## 12. Why the coefficients differ  <sub>11:00 → +55s</sub>
+## 12. Why the coefficients differ  <sub>11:05 → +55s</sub>
 
 This slide shows why. The horizontal axis of the left panel is the relative stable rank of the update, defined under the figure. It is one for an orthogonal matrix and close to zero for a matrix of rank one. Orange is Jordan's coefficients and green is Kim and Oh's, both with one to five iterations, and the success rate rises with this quantity. The right panel shows how fast each set gets there. After five iterations Jordan's coefficients reach 0.26 and Kim and Oh's 0.06, which is where Jordan's are after three. The reason is in the formula. Each iteration multiplies a small singular value by about the first coefficient, 3.44 for Jordan's and 1.875 for Kim and Oh's. Kim and Oh's coefficients converge exactly to one, but slowly, and the critic gradient is close to rank one, so most singular values start small.
 
 **[`→` → slide 13 "Limitations"]**
 
-## 13. Limitations  <sub>11:55 → +55s</sub>
+## 13. Limitations  <sub>12:00 → +60s</sub>
 
-These results have clear limits, listed here. There are two tasks and one algorithm, with three or four seeds, and the second task has no learning-rate search, so the numbers are a case study and not a benchmark. The learning rates were tuned with one seed at 200 thousand steps. Only Adam was checked again over one million steps, and they were not tuned again for each width or for each Muon variant. One evaluation every hundred thousand steps is too coarse to compare early speed. Finally, the two machines differ in both the CPU and the GPU, so the host floor is attributed to the CPU without a clean comparison. Each of these is a specific experiment that can be added. In the repository every study states its hypotheses before it is run, so these would be added in the same way.
+These results have clear limits, listed here. There are two tasks and one algorithm, with three or four seeds, and on the second task the learning rates were compared on the reported seeds, so the numbers are a case study and not a benchmark. The learning rates were tuned with one seed at 200 thousand steps. Only Adam was checked again over one million steps, and they were not tuned again for each width or for each Muon variant. One evaluation every hundred thousand steps is too coarse to compare early speed. Finally, the two machines differ in both the CPU and the GPU, so the host floor is attributed to the CPU without a clean comparison. Each of these is a specific experiment that can be added. In the repository every study states its hypotheses before it is run, so these would be added in the same way.
 
 **[`→` → slide 14 "Takeaway"]**
 
-## 14. Takeaway  <sub>12:50 → +45s</sub>
+## 14. Takeaway  <sub>13:00 → +50s</sub>
 
-To sum up, the three cards return to the three claims. On the first, Muon is not faster than Adam and not much better at its peak. Its strength on cube-single is stability, over a long run and at every width we tried. Its weakness is wall-clock time, because in a small multilayer perceptron the orthogonalization is not cheap. On the third, an approximate orthogonalization is enough, but it needed four to five iterations. And all of this comes with a warning. On antmaze-large, with a learning rate that was not tuned again, the result is reversed and Muon collapses. So we read the first two points as the tendency we expect, not as an established result. Thank you.
+To sum up, the three cards return to the three claims. On the first, Muon is not faster than Adam and not much better at its peak. Its strength is stability over a long run. On both tasks it ends higher than Adam when its learning rate fits. But it is sensitive to that choice. The learning rate that is best on cube-single makes it collapse on antmaze-large. Its other weakness is wall-clock time, because in a small multilayer perceptron the orthogonalization is not cheap. On the third claim, an approximate orthogonalization is enough, but it needed four to five iterations. With two tasks and three or four seeds, we read this as the tendency we expect, not as an established result. Thank you.
 
 **[Stay on slide 14 for questions. Backup slide A1 follows it: Adam with a smaller learning rate.]**
