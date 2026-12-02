@@ -221,25 +221,25 @@ optimizers on the RL problem.""",
         title='IQL per step',
         sec='03 · RESULTS · CLAIM 1',
         html="""
-  <h2>IQL per step: not faster, more stable if the learning rate fits</h2>
+  <h2>IQL per step: stable on one task, collapsing on the other</h2>
   <div class="pair">
     <div><div class="lbl">cube-single · tuned learning rates · 4 seeds</div>FIG:rl_steps:395
       <p class="cap">Last two evaluations: <span class="muon"><b>Muon</b> $0.90 \\pm 0.04$</span> · Adam $0.61 \\pm 0.16$</p></div>
-    <div><div class="lbl">antmaze-large · two learning rates each · 3 seeds</div>FIG:task2_success:395
-      <p class="cap">Last two evaluations, best learning rate: <span class="muon"><b>Muon</b> $0.61 \\pm 0.06$</span> · Adam $0.39 \\pm 0.07$</p></div>
+    <div><div class="lbl">antmaze-large · learning rate not re-tuned · 3 seeds</div>FIG:task2_success:395
+      <p class="cap">Last two evaluations: <span class="muon"><b>Muon</b> $0.05 \\pm 0.05$</span> · Adam $0.39 \\pm 0.21$</p></div>
   </div>
-  <p class="keyline tight">Claim 1 holds as stability, not as speed. <b>But $10^{-4}$, the best learning rate of Muon on cube-single, collapses on antmaze-large; $3\\times10^{-5}$ does not.</b></p>""",
+  <p class="keyline tight">Claim 1 does not hold in general: Muon is not faster, and <b>stable on cube-single but collapsing on antmaze-large.</b></p>""",
         notes="""This is the success rate of IQL against gradient steps. The left panel is cube-single, with four
 seeds. At the first evaluation, at one hundred thousand steps, Adam, Muon and AdamW are all between 0.8 and
 0.91, so the large early advantage seen on CIFAR-10 is not visible. The difference appears later. The orange
 curve stays near 0.9 until one million steps, and the two blue curves, Adam and AdamW, decline after half a
 million steps and end between 0.6 and 0.7. On this task Muon is not faster, but it is more stable. The right
-panel is a second task, antmaze-large, with Adam and Muon only. The dashed lines use the learning rate of
-cube-single. With it, Muon collapses to almost zero after half a million steps. The solid lines use a
-learning rate three times smaller. With it, Muon does not collapse and ends at 0.61, above Adam at 0.39 with
-either learning rate. So Muon ends higher on both tasks, but only when its learning rate fits the task, and
-it is more sensitive to that choice than Adam. These curves are per step, and the next slide measures what a
-step costs.""",
+panel is a second task, antmaze-large, with Adam and Muon at the learning rate of cube-single, not tuned
+again. Both reach about 0.5, and then Muon collapses to almost zero in all three seeds, while Adam ends at
+0.4. After these slides were made, we ran two smaller learning rates on this task. With a learning rate three
+times smaller, Muon does not collapse and ends at 0.61, above Adam at 0.39 with its best learning rate. So the
+collapse was the learning rate. Muon ends higher on both tasks when its learning rate fits, but it is more
+sensitive to that choice than Adam. These curves are per step, and the next slide measures what a step costs.""",
     ),
     dict(
         title='Cost of a step',
@@ -351,14 +351,14 @@ but slowly, and the critic gradient is close to rank one, so most singular value
         html="""
   <h2>What these results do not show</h2>
   <div class="lims">
-    <div class="lim"><b>Two tasks, one algorithm.</b> 3–4 seeds; on the second task only Adam and Muon, with learning rates compared on the reported seeds.</div>
+    <div class="lim"><b>Two tasks, one algorithm.</b> 3–4 seeds; the second task has only Adam and Muon and no learning-rate search.</div>
     <div class="lim"><b>Learning rates.</b> Tuned with one seed at 200k steps. Only Adam was re-checked over 1M steps; not re-tuned per width or per Muon variant.</div>
     <div class="lim"><b>Early speed.</b> One evaluation per 100k steps is too coarse to rank it.</div>
     <div class="lim"><b>Two machines.</b> They differ in CPU and GPU, so the host floor has no clean comparison.</div>
   </div>
   <p class="keyline">Each study in the repository states its hypotheses before it is run, and each item above is one more study.</p>""",
         notes="""These results have clear limits, listed here. There are two tasks and one algorithm, with three or
-four seeds, and on the second task the learning rates were compared on the reported seeds, so the numbers are a case study and not a benchmark. The learning rates were tuned with one seed at 200 thousand
+four seeds. On the second task the follow-up compared learning rates on the reported seeds, not on held-out ones, so the numbers are a case study and not a benchmark. The learning rates were tuned with one seed at 200 thousand
 steps. Only Adam was checked again over one million steps, and they were not tuned again for each width or
 for each Muon variant.
 One evaluation every hundred thousand steps is too coarse to compare early speed. Finally, the two machines
@@ -372,20 +372,21 @@ before it is run, so these would be added in the same way.""",
         html="""
   <h2>Do the claims for Muon hold in offline RL?</h2>
   <div class="cards dk">
-    <div class="card"><div class="n">1</div><h3>Better per step</h3><p><b>Not faster.</b> More stable than Adam at its best learning rate (cube-single 0.90 vs 0.72, antmaze-large 0.61 vs 0.39), but sensitive to it.</p></div>
+    <div class="card"><div class="n">1</div><h3>Better per step</h3><p><b>Not faster.</b> On cube-single more stable than Adam, over 1M steps (0.90 vs 0.61) and at every width; on antmaze-large it collapses (0.05 vs 0.39).</p></div>
     <div class="card"><div class="n">2</div><h3>Cheap</h3><p><b>Not in a small MLP.</b> $4.5$–$5.1\\times$ the GPU time at width 512, growing with the width; hidden or paid depending on the CPU.</p></div>
     <div class="card"><div class="n">3</div><h3>A few iterations are enough</h3><p><b>In part.</b> Approximate matches exact, but it took 4–5 iterations with Jordan's coefficients and 5 are not enough with Kim &amp; Oh's.</p></div>
   </div>
-  <p class="final">Muon is not faster than Adam. Stability is its strength; wall-clock time and sensitivity to the learning rate are its weaknesses.</p>
-  <p class="final2">Two tasks, 3–4 seeds, and on antmaze-large the learning rates were compared on the reported seeds: a tendency, not an established result.</p>
+  <p class="final">Muon is not much better than Adam at its peak. Stability is its strength and wall-clock time its weakness, but antmaze-large shows the opposite, so this is a tendency, not an established result.</p>
+  <p class="final2">On antmaze-large the learning rate was not tuned again; a search with smaller values is the next experiment.</p>
   <p class="repo">End of presentation · Code and all study records: <b>github.com/gwannuu/optim_project</b></p>""",
         notes="""To sum up, the three cards return to the three claims. On the first, Muon is not faster
-than Adam and not much better at its peak. Its strength is stability over a long run. On both tasks it ends
-higher than Adam when its learning rate fits. But it is sensitive to that choice. The learning rate that is
-best on cube-single makes it collapse on antmaze-large. Its other weakness is wall-clock time, because in a
-small multilayer perceptron the orthogonalization is not cheap. On the third claim, an approximate
-orthogonalization is enough, but it needed four to five iterations. With two tasks and three or four seeds,
-we read this as the tendency we expect, not as an established result. Thank you.""",
+than Adam and not much better at its peak. Its strength is stability over a long run, on cube-single and at
+every width we tried. The card shows a collapse on antmaze-large, but as I said, that was the learning rate.
+With a smaller one, Muon ends at 0.61 against 0.39. So its weaknesses are sensitivity to the learning rate,
+and wall-clock time, because in a small multilayer perceptron the orthogonalization is not cheap. On the
+third claim, an approximate orthogonalization is enough, but it needed four to five iterations. With two
+tasks and three or four seeds, we read this as the tendency we expect, not as an established result. Thank
+you.""",
     ),
 ]
 
