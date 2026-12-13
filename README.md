@@ -27,6 +27,8 @@ configs/    task hyperparameters and learning-rate grids
 studies/    one directory per experiment: run list, commands, results
 scripts/    sweep runner
 analysis/   aggregation of logs into CSV and plotting
+report/     LaTeX source of the report (`report/report.tex`)
+talk/       presentation slides and script
 tests/      optimizer tests
 ```
 
@@ -83,6 +85,15 @@ sbatch -J lr_rl --array=0-15 scripts/slurm/sweep.sbatch 01_lr_search_rl ~/datase
 
 The question, hypotheses, commands and finding of every study are listed in `studies/README.md`. Result files
 are not tracked; they are produced by the commands in the `run.sh` of each study.
+
+## Report
+
+Once the studies have been run and aggregated, generate the figures and build the PDF report:
+
+```bash
+uv run python -m analysis.figures
+cd report && latexmk -pdf report.tex
+```
 
 ## Tests
 
